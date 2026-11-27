@@ -1814,7 +1814,7 @@
         const tbody = document.getElementById('tableBody');
         tbody.innerHTML = '';
         let totais = { prov: 0, desc: 0, liq: 0, grat: 0 };
-        const showGratColumn=!!gratSheetImported;
+        const showGratColumn=!!gratSheetImported&&mostrarIconeGrat;
         atualizarVisibilidadeColunaGrat();
 
         if (filteredData.length === 0) {
@@ -3699,7 +3699,7 @@
 
     // --- GRATIFICAÇÃO NATALINA (dados isolados da folha mensal) ---
     var mostrarIconeGrat=(function(){try{return localStorage.getItem('gratMostrarIcone_v1')!=='0';}catch(e){return true;}})();
-    function alterarExibicaoIconeGrat(v){mostrarIconeGrat=!!v;try{localStorage.setItem('gratMostrarIcone_v1',v?'1':'0');}catch(e){}if(typeof renderTable==='function'&&document.getElementById('tableBody'))renderTable();}
+    function alterarExibicaoIconeGrat(v){mostrarIconeGrat=!!v;try{localStorage.setItem('gratMostrarIcone_v1',v?'1':'0');}catch(e){}if(typeof atualizarVisibilidadeColunaGrat==='function')atualizarVisibilidadeColunaGrat();if(typeof renderTable==='function'&&document.getElementById('tableBody'))renderTable();}
     document.addEventListener('DOMContentLoaded',function(){var c=document.getElementById('chkMostrarGrat');if(c)c.checked=mostrarIconeGrat;});
     const GRAT_KEY='gratificacaoNatalina_v1', GRAT_IMPORTED_KEY='gratificacaoPlanilhaImportada_v1', GRAT_PARCELA_KEY='gratificacaoParcelaSelecionada_v1';
     let gratSheetImported=localStorage.getItem(GRAT_IMPORTED_KEY)==='1';
@@ -3752,7 +3752,7 @@
     }
     function rotuloParcelaGrat(parcela=gratParcelaSelecionada){return String(parcela)==='1'?'1ª Parcela - Gratificação':'2ª Parcela - Gratificação';}
     function alterarParcelaGratificacao(parcela,atualizar=true){gratParcelaSelecionada=String(parcela)==='2'?'2':'1';try{localStorage.setItem(GRAT_PARCELA_KEY,gratParcelaSelecionada);}catch(e){}const sel=document.getElementById('gratParcelaTipo');if(sel)sel.value=gratParcelaSelecionada;if(document.getElementById('gratBase'))calcGrat();if(atualizar&&typeof renderTable==='function'&&document.getElementById('tableBody'))renderTable();if(typeof updateCards==='function'&&document.getElementById('cardQtd'))updateCards();}
-    function atualizarVisibilidadeColunaGrat(){const th=document.getElementById('gratAmountHead');if(th)th.style.display=gratSheetImported?'table-cell':'none';}
+    function atualizarVisibilidadeColunaGrat(){const th=document.getElementById('gratAmountHead');if(th)th.style.display=(gratSheetImported&&mostrarIconeGrat)?'table-cell':'none';}
     function gratV(id){return parseCurrency(document.getElementById(id).value);}
     function calcGrat(){
       const base=gratV('gratBase'), meses=Math.max(0,Math.min(12,Number(document.getElementById('gratMeses').value)||0));
