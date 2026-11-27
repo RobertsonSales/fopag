@@ -859,6 +859,10 @@
                 <span class="lh-count" id="lhCount">0</span>
             </div>
             <div id="listHeaderActions" style="display:flex; gap:8px; align-items:center;" onclick="event.stopPropagation()">
+                <label title="Ocultar ou exibir o ícone de Gratificação Natalina em todos os registros" style="display:inline-flex;align-items:center;gap:6px;font-size:0.85rem;font-weight:600;cursor:pointer;user-select:none;" onkeydown="event.stopPropagation()">
+                    <input type="checkbox" id="chkMostrarGrat" checked onchange="alterarExibicaoIconeGrat(this.checked)" style="width:16px;height:16px;cursor:pointer;">
+                    🎄 Exibir ícone 13º
+                </label>
                 <button type="button" id="btnReciboUnificado" class="btn-recibo-unificado" style="display:none;" onclick="openReciboUnificadoModal()" title="Gerar recibo único de um vendedor consolidando todas as empresas em que atua">
                     🧾 Recibo Unificado
                 </button>
@@ -1851,7 +1855,7 @@
                     <td class="text-right" style="display:${showGratColumn?'table-cell':'none'};font-weight:600;color:var(--primary);">${grat?formatBRL(liquidoGrat):'—'}</td>
                     <td class="text-center">
                         <div style="display:flex; gap:6px; justify-content:center; flex-wrap:nowrap;">
-                            ${isGratEligible(emp) ? `<button class="btn-outline" style="padding:6px 11px;font-size:0.85rem;font-weight:700;border-radius:8px;color:#ffffff;background:linear-gradient(135deg,#dc2626,#15803d);border:2px solid #b91c1c;box-shadow:0 2px 6px rgba(220,38,38,0.35);white-space:nowrap;" onclick="abrirGratificacao(${realIndex})" title="Gratificação Natalina — adiantamento e parcela final">🎄 13º</button>` : ''}
+                            ${(mostrarIconeGrat && isGratEligible(emp)) ? `<button class="btn-outline" style="padding:6px 11px;font-size:0.85rem;font-weight:700;border-radius:8px;color:#ffffff;background:linear-gradient(135deg,#dc2626,#15803d);border:2px solid #b91c1c;box-shadow:0 2px 6px rgba(220,38,38,0.35);white-space:nowrap;" onclick="abrirGratificacao(${realIndex})" title="Gratificação Natalina — adiantamento e parcela final">🎄 13º</button>` : ''}
                             <button class="btn-whats" style="padding: 5px 10px; font-size: 0.8rem; border-radius: 6px; cursor: pointer;" onclick="abrirWhatsModal(${realIndex})" title="Enviar documento por WhatsApp (ficha, recibo ou nota de débito)">💬</button>
                             <button class="btn-outline" style="padding: 5px 10px; font-size: 0.8rem;" onclick="openModal(${realIndex})">Editar</button>
                             ${emp.tipo && emp.tipo.includes('MEI/PJ') ? `<button class="btn-primary" style="padding: 5px 10px; font-size: 0.8rem;" onclick="abrirNotaDebito()" title="Emitir Nota de Débito">ND</button>` : ''}
@@ -3694,6 +3698,9 @@
     let currentPeriodLabel = null;
 
     // --- GRATIFICAÇÃO NATALINA (dados isolados da folha mensal) ---
+    var mostrarIconeGrat=(function(){try{return localStorage.getItem('gratMostrarIcone_v1')!=='0';}catch(e){return true;}})();
+    function alterarExibicaoIconeGrat(v){mostrarIconeGrat=!!v;try{localStorage.setItem('gratMostrarIcone_v1',v?'1':'0');}catch(e){}if(typeof renderTable==='function'&&document.getElementById('tableBody'))renderTable();}
+    document.addEventListener('DOMContentLoaded',function(){var c=document.getElementById('chkMostrarGrat');if(c)c.checked=mostrarIconeGrat;});
     const GRAT_KEY='gratificacaoNatalina_v1', GRAT_IMPORTED_KEY='gratificacaoPlanilhaImportada_v1', GRAT_PARCELA_KEY='gratificacaoParcelaSelecionada_v1';
     let gratSheetImported=localStorage.getItem(GRAT_IMPORTED_KEY)==='1';
     let gratParcelaSelecionada=localStorage.getItem(GRAT_PARCELA_KEY)==='2'?'2':'1';
