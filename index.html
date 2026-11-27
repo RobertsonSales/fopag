@@ -778,6 +778,7 @@
                 <div class="export-menu"><button type="button" onclick="fecharMenusExport();exportPDFProfissional()">Folha de Pagamento</button><button type="button" id="menuProfGrat" onclick="fecharMenusExport();solicitarExportacao(()=>exportarPdfGrat('liquidos'))" style="display:none;">Gratificação Natalina</button></div>
             </div>
             <button class="theme-toggle theme-toggle-icon" id="themeToggleBtn" onclick="toggleTheme()" title="Alternar modo claro/escuro" aria-label="Alternar modo claro/escuro">🌙</button>
+            <button type="button" class="btn-primary" id="compAbrir" aria-controls="compPainel">Analisar Competências</button>
         </div>
     </header>
 
@@ -3925,5 +3926,431 @@
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/v4513226cdae34746b4dedf0b4dfa099e1781791509496" integrity="sha512-ZE9pZaUXND66v380QUtch/5sE9tPFh2zg45pR2PB0CVkCtOREv2AJKkSidISWkysEuQ0EH8faUU5du78bx87UQ==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79"}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/v3d52b47920f24c319d37e2661827c42b1787588026925" integrity="sha512-d9sL6GJLXn6fInD1+TVXhTcQOsmxeHfmHAvwGDIxp5TO+uo1fiWW7mHomMj4MLRlCsJDTqXzWLHJFFlPCEIj/A==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79"}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/v31edd6df95cf4e85bb4c19e7a9bdbcba1788362987495" integrity="sha512-iIg7k2xntmwu6/uSb5tpc/hySgZc4eoL31yB29W6tJFo2akwjPWcEqnCEdJvGexCL0KEQwVYv5BlowfhVz26hg==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
+<style>
+#compAbrir { margin-inline-start:auto; white-space:nowrap; }
+#appContainer > header > .toolbar:has(#compAbrir) { flex-grow:1; }
+#compPainel { max-width:1400px; margin:0 auto; }
+#compPainel [hidden] { display:none!important; }
+#compPainel .cp-top { align-items:flex-start; }
+#compPainel p { line-height:1.45; }
+#compPainel .cp-muted { color:var(--muted); font-size:.86rem; }
+#compPainel .cp-actions { display:flex; gap:8px; flex-wrap:wrap; }
+#compPainel button:disabled { cursor:not-allowed; opacity:.55; }
+#compPainel .cp-panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin:12px 0; min-width:0; }
+#compPainel .cp-panel h2 { color:var(--primary); font-size:1.1rem; margin-bottom:8px; }
+#compPainel .cp-issues { border-inline-start:4px solid var(--warning); }
+#compPainel .cp-issues summary { cursor:pointer; color:var(--text); font-weight:700; }
+#compPainel .cp-issues ul { margin:8px 0 0 20px; font-size:.88rem; line-height:1.45; }
+#compPainel .cp-grid, #compPainel .cp-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 173px),1fr)); gap:10px; }
+#compPainel .cp-card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px; }
+#compPainel .cp-card span { color:var(--muted); font-size:.84rem; }
+#compPainel .cp-card strong { display:block; color:var(--primary); font-size:1.15rem; margin-top:6px; overflow-wrap:anywhere; }
+#compPainel .cp-card.cp-net { border-inline-start:4px solid var(--success); }
+#compPainel .cp-filters > label, #compPainel .cp-filters .cp-f { display:grid; gap:4px; font-size:.83rem; font-weight:600; }
+#compPainel .cp-filters .mf { min-width:0; }
+#compPainel .cp-filters .mf-panel { max-width:420px; }
+#compPainel .cp-filters input[type=search] { margin:0; width:100%; color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:8px; font-size:.88rem; }
+#compPainel .cp-scroller { overflow:auto; max-height:420px; margin-top:8px; }
+#compPainel table { min-width:525px; width:100%; }
+#compPainel th { position:sticky; top:0; z-index:1; white-space:nowrap; }
+#compPainel .cp-num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+#compPainel #compStatus[data-erro] { color:var(--danger); }
+#compPainel #compStatus { margin:8px 0; overflow-wrap:anywhere; }
+</style>
+<section id="compPainel" aria-labelledby="compTitulo" hidden>
+  <header class="cp-top">
+    <div><h1 id="compTitulo" tabindex="-1">Análise de Competências</h1><p class="cp-muted">Grupo Labmedic · Folha de pagamento consolidada</p></div>
+    <div class="cp-actions">
+      <button type="button" id="compVoltar" class="btn-outline">← Voltar à folha</button>
+      <button type="button" id="compImportar" class="btn-outline">Importar planilha de competências</button>
+      <button type="button" id="compExcel" class="btn-success" disabled>Baixar Excel do recorte</button>
+      <button type="button" id="compPDF" class="btn-prof" disabled>Visualizar PDF</button>
+      <input type="file" id="compArquivo" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    </div>
+  </header>
+  <p id="compStatus" class="cp-muted" role="status" aria-live="polite">Selecione a planilha .xlsx com as abas analíticas mensais.</p>
+  <div id="compConteudo" hidden>
+    <details id="compAlertas" class="cp-panel cp-issues" open hidden><summary>Conferência da origem</summary><ul id="compListaAlertas"></ul></details>
+    <section class="cp-panel" aria-label="Filtros">
+      <div class="cp-filters">
+        <div class="cp-f"><span id="compMesRot">Competência</span><div class="mf" id="compMes" aria-labelledby="compMesRot"></div></div>
+        <div class="cp-f"><span id="compUnidadeRot">Unidade</span><div class="mf" id="compUnidade" aria-labelledby="compUnidadeRot"></div></div>
+        <div class="cp-f"><span id="compTipoRot">Vínculo</span><div class="mf" id="compTipo" aria-labelledby="compTipoRot"></div></div>
+        <label>Buscar colaborador<input id="compBusca" type="search" maxlength="120" placeholder="Digite o nome"></label>
+      </div>
+      <div class="cp-actions" style="margin-top:10px;align-items:center"><button type="button" id="compLimpar" class="btn-outline">Limpar filtros</button><p class="cp-muted">O PDF e o Excel incluem somente os lançamentos e extras do recorte atual, inclusive quando a busca seleciona um único colaborador.</p></div>
+    </section>
+    <div id="compCards" class="cp-grid" aria-label="Indicadores do recorte"></div>
+    <p id="compRecorte" class="cp-muted" style="margin-top:8px" aria-live="polite"></p>
+    <section class="cp-panel"><h2>Evolução por competência</h2><div class="cp-scroller" id="compMensal"></div></section>
+    <section class="cp-panel"><h2>Resumo por unidade e vínculo</h2><div class="cp-scroller" id="compGrupos"></div></section>
+    <section class="cp-panel"><h2>Proventos e descontos extras</h2><p id="compCobertura" class="cp-muted"></p><div class="cp-scroller" id="compExtras"></div></section>
+    <section class="cp-panel"><details><summary>Lançamentos individualizados</summary><div class="cp-scroller" id="compDetalhes"></div></details></section>
+  </div>
+</section>
+
+<script>
+(() => {
+  'use strict';
+  const $ = s => document.getElementById('comp' + s);
+  const text = v => String(v ?? '').trim().replace(/\s+/g, ' ');
+  const key = v => text(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const currency = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+  const num = new Intl.NumberFormat('pt-BR');
+  const brl = n => currency.format(n/100);
+  const names = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  const label = p => names[Number(p.slice(5))-1].replace(/^./, c => c.toUpperCase()) + ' ' + p.slice(0,4);
+  const short = p => p.slice(5) + '/' + p.slice(0,4);
+  const tuple = (...x) => JSON.stringify(x);
+  const rowKey = (name,unit) => tuple(key(name),key(unit));
+  const compare = (a,b) => a.localeCompare(b,'pt-BR',{sensitivity:'base',numeric:true});
+  const xMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const extraHead = ['nome','unidade','categoria','descricao','valor'];
+  const mainHead = ['nome','unidade','tipo','total proventos','total descontos','liquido a pagar','vr/vt (controle)'];
+  const isHeader = (r, head) => head.every((v,i)=>key(r[i])===v);
+  const isTotal = v => /^tot(?:al|ais)\b/.test(key(v));
+  let state = null, busy = false, oldScroll = 0, fileMessage = '';
+  // Filtro com checkboxes: marcar um, vários ou todos. all=true => sem restrição.
+  function multi(where, allText, plural, onChange) {
+    const root=$(where), st={all:true,sel:new Set(),opts:[]};
+    root.innerHTML='<button type="button" class="mf-btn" aria-haspopup="true" aria-expanded="false"><span class="mf-label"></span><span class="mf-caret">▼</span></button><div class="mf-panel" role="group"></div>';
+    const btn=root.querySelector('.mf-btn'), panel=root.querySelector('.mf-panel'), lab=root.querySelector('.mf-label');
+    const setOpen=v=>{root.classList.toggle('open',v);btn.setAttribute('aria-expanded',String(v));};
+    btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const o=!root.classList.contains('open');document.querySelectorAll('.mf.open').forEach(x=>{if(x!==root)x.classList.remove('open');});setOpen(o);});
+    panel.addEventListener('click',e=>e.stopPropagation());
+    document.addEventListener('click',()=>setOpen(false));
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')setOpen(false);});
+    const names=()=>st.opts.filter(([v])=>st.sel.has(v)).map(([,t])=>t);
+    function draw() {
+      panel.replaceChildren();
+      const mk=(t,c,cls,fn)=>{const l=document.createElement('label');l.className='mf-opt'+(cls?' '+cls:'');const i=document.createElement('input');i.type='checkbox';i.checked=c;i.addEventListener('change',()=>fn(i.checked));const sp=document.createElement('span');sp.textContent=t;l.append(i,sp);panel.append(l);};
+      mk(allText,st.all,'mf-all',c=>{st.all=c;st.sel=new Set(c?st.opts.map(o=>o[0]):[]);draw();onChange();});
+      st.opts.forEach(([v,t])=>mk(t,st.sel.has(v),'',c=>{if(c)st.sel.add(v);else st.sel.delete(v);st.all=st.opts.length>0&&st.opts.every(o=>st.sel.has(o[0]));draw();onChange();}));
+      const n=st.sel.size; lab.textContent=st.all?allText:!n?'Nenhuma seleção':n===1?names()[0]:`${n} ${plural}`;
+    }
+    return {
+      set(entries){st.opts=entries.slice();const vs=entries.map(o=>o[0]);st.sel=st.all?new Set(vs):new Set([...st.sel].filter(v=>vs.includes(v)));draw();},
+      reset(){st.all=true;st.sel=new Set(st.opts.map(o=>o[0]));draw();},
+      has(v){return st.all||st.sel.has(v);},
+      active(){return !st.all;},
+      desc(){return st.all?allText:(st.sel.size?names().join(', '):'Nenhuma seleção');}
+    };
+  }
+  let fMes=null,fUni=null,fTipo=null;
+  function ensureFilters(){if(!fMes){fMes=multi('Mes','Todas as competências','competências',()=>render());fUni=multi('Unidade','Todas as unidades','unidades',()=>render());fTipo=multi('Tipo','Todos os vínculos','vínculos',()=>render());}}
+
+  function period(v) {
+    const s=key(v);
+    const m=s.match(/\b(jan(?:eiro)?|fev(?:ereiro)?|mar(?:co)?|abr(?:il)?|mai(?:o)?|jun(?:ho)?|jul(?:ho)?|ago(?:sto)?|set(?:embro)?|out(?:ubro)?|nov(?:embro)?|dez(?:embro)?)\.?[\s./-]+(20\d{2}|\d{2})\b/);
+    if (m) return (m[2].length===2?'20':'')+m[2]+'-'+String(names.findIndex(n=>key(n).slice(0,3)===m[1].slice(0,3))+1).padStart(2,'0');
+    const n=s.match(/\b(0?[1-9]|1[0-2])[./-](20\d{2}|\d{2})\b/);
+    return n ? (n[2].length===2?'20':'')+n[2]+'-'+n[1].padStart(2,'0') : null;
+  }
+  function money(v, where, blank=false) {
+    if ((v==='' || v==null) && blank) return 0;
+    if (typeof v !== 'number') {
+      const s = text(v).replace(/^R\$\s*/,'');
+      if (/^-?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$/.test(s)) v=Number(s.replace(/\./g,'').replace(',','.'));
+      else if (/^-?\d+(?:\.\d+)?$/.test(s)) v=Number(s);
+    }
+    if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v)>1e10) throw new Error('Valor monetário inválido em '+where+'.');
+    return Math.sign(v)*Math.round((Math.abs(v)+Number.EPSILON)*100);
+  }
+  function totals(rows) {
+    return rows.reduce((t,r)=>{t.count++;t.gross+=r.gross;t.discount+=r.discount;t.net+=r.net;t.vr+=r.vr;return t;},{count:0,gross:0,discount:0,net:0,vr:0});
+  }
+  function groups(rows, get) {
+    const map=new Map();
+    for (const r of rows) {const n=get(r); if(!map.has(n))map.set(n,[]); map.get(n).push(r);}
+    return map;
+  }
+  function rollup(rows, parts) {
+    return [...groups(rows,r=>tuple(...parts(r).map(key))).values()].map(g=>({names:parts(g[0]),...totals(g)}));
+  }
+  function getExtras(matrix,start,p,tab) {
+    const rows=[];
+    for(let i=start;i<matrix.length;i++) {
+      const [name,unit,kind,description,amount]=matrix[i];
+      if(isTotal(name) || (![name,unit,kind,description,amount].some(v=>v!=='' && v!=null))) continue;
+      if(!text(name)||!text(unit)||!['provento','desconto'].includes(key(kind))) throw new Error(`Detalhe de extra inválido em ${tab}, linha ${i+1}.`);
+      rows.push({p,name:text(name),unit:text(unit),kind:key(kind)==='provento'?'Provento':'Desconto',description:String(description??''),amount:money(amount,`${tab}, linha ${i+1}`)});
+    }
+    return rows;
+  }
+  function extract(book) {
+    const sheet=(n)=>{
+      const s=book.Sheets[n];
+      const lim=s['!ref'] && XLSX.utils.decode_range(s['!ref']);
+      if (!lim || lim.e.r>50000 || lim.e.c>127) throw new Error(`Intervalo inválido ou muito grande na aba ${n}.`);
+      return XLSX.utils.sheet_to_json(s,{header:1,raw:true,defval:'',blankrows:true,range:{s:{r:0,c:0},e:lim.e}});
+    };
+    const find=n=>book.SheetNames.find(s=>key(s)===n);
+    const summaryName=find('resumo sintetico'), extrasName=find('proventos e descontos extras');
+    if(!summaryName || !extrasName) throw new Error('A planilha precisa das abas Resumo Sintético e Proventos e Descontos Extras.');
+    const summary=sheet(summaryName), source=sheet(extrasName);
+    if(!isHeader(summary[1] || [],['categoria','qtd colab.','total proventos','total descontos','total liquido']) || !isHeader(source[1] || [],extraHead)) throw new Error('Os cabeçalhos das abas de consolidação não correspondem ao modelo.');
+    const rows=[], months=[], alerts=[], details=new Map(), fingerprints=new Map();
+    for(const n of book.SheetNames) {
+      if(!/^folha analitica\s*[-–—]/.test(key(n))) continue;
+      const p=period(n);
+      if(!p) throw new Error(`Competência inválida no nome da aba “${n}”.`);
+      if(months.includes(p)) throw new Error(`Há mais de uma aba analítica para ${label(p)}.`);
+      const a=sheet(n), header=a.slice(0,20).findIndex(r=>isHeader(r,mainHead));
+      if(header<0) throw new Error(`Cabeçalho analítico não reconhecido em “${n}”.`);
+      const declared=period(a[1]?.[0]) || period(a[0]?.[0]);
+      if(declared && declared!==p) alerts.push(`${label(p)}: o cabeçalho informa ${label(declared)}. Foi usada a competência do nome da aba.`);
+      let detailAt=a.findIndex((r,i)=>i>header && isHeader(r,extraHead));
+      if(detailAt>=0) details.set(p,getExtras(a,detailAt+1,p,n));
+      else detailAt=a.length;
+      const monthly=[];
+      let declaredTotal=null, inconsistent=0;
+      for(let i=header+1;i<detailAt;i++) {
+        const [name,unit,type,gross,discount,net,vr]=a[i];
+        if(!text(name) && !text(unit) && !text(type)) continue;
+        const where=`“${n}”, linha ${i+1}`;
+        if(isTotal(name) && !text(unit) && !text(type)) {declaredTotal=[gross,discount,net].map(v=>money(v,where));break;}
+        if(!text(name) || !text(unit) || !text(type)) throw new Error(`Lançamento sem nome, unidade ou vínculo em ${where}.`);
+        const r={p,name:text(name),unit:text(unit),type:text(type),gross:money(gross,where),discount:money(discount,where),net:money(net,where),vr:money(vr,where,true)};
+        if(r.gross-r.discount!==r.net) inconsistent++;
+        monthly.push(r);
+      }
+      if(!monthly.length) throw new Error(`Não há lançamentos analíticos em “${n}”.`);
+      const t=totals(monthly);
+      if(declaredTotal && [t.gross,t.discount,t.net].some((v,i)=>v!==declaredTotal[i])) alerts.push(`${label(p)}: os totais informados divergem da soma dos lançamentos. Foi usada a soma das linhas.`);
+      if(inconsistent) alerts.push(`${label(p)}: ${inconsistent} lançamento(s) com líquido diferente de proventos menos descontos. Foi mantido o líquido informado.`);
+      const fingerprint=JSON.stringify(monthly.map(r=>tuple(key(r.name),key(r.unit),key(r.type),r.gross,r.discount,r.net,r.vr)).sort());
+      if(fingerprints.has(fingerprint)) alerts.push(`${label(p)} e ${label(fingerprints.get(fingerprint))}: lançamentos idênticos. As abas foram mantidas como competências distintas; confira a origem.`);
+      else fingerprints.set(fingerprint,p);
+      months.push(p);rows.push(...monthly);
+    }
+    if(!months.length) throw new Error('Nenhuma aba mensal “Folha Analítica - Mmm-AA” foi encontrada.');
+    months.sort();
+    const origTitle=text(source[0]?.[0]);
+    const sourcePeriod=period(origTitle);
+    const srcRows=getExtras(source,2,sourcePeriod,extrasName);
+    const nominalFallback=new Map();
+    let unidentifiedExtras=0;
+    for(const r of srcRows) {
+      const tagged=r.description.match(/^\[(\d{2}\/\d{4}|Sem competência validada)\] /);
+      const p=tagged ? period(tagged[1]) : sourcePeriod;
+      if(!p || !months.includes(p)) {unidentifiedExtras++;continue;}
+      if(!nominalFallback.has(p))nominalFallback.set(p,[]);
+      nominalFallback.get(p).push(tagged?{...r,p,description:r.description.slice(tagged[0].length)}:r);
+    }
+    for(const [p,list] of nominalFallback) if(!details.has(p)) details.set(p,list);
+    if(unidentifiedExtras) alerts.push('Alguns extras da planilha de origem não têm competência reconhecível e foram excluídos dos indicadores e das exportações do recorte. A planilha de origem não foi alterada.');
+    const coverage=months.filter(p=>details.has(p));
+    if(coverage.length<months.length) alerts.push('Extras sem detalhamento em '+months.filter(p=>!details.has(p)).map(label).join(', ')+'. Os totais gerais da folha não permitem reconstituir esses lançamentos.');
+    const extras=coverage.flatMap(p=>details.get(p));
+    return {rows,months,alerts,coverage,extras};
+  }
+
+  const el=(tag,value)=>{const n=document.createElement(tag);if(value!=null)n.textContent=value;return n;};
+  function status(msg,error=false) {$('Status').textContent=msg;$('Status').toggleAttribute('data-erro',error);}
+  function catalog(rows, field) {
+    return [...new Map(rows.map(r=>[key(r[field]),r[field]])).entries()].sort((a,b)=>compare(a[1],b[1]));
+  }
+  function filterText(s,r) {return !s||s.split(' ').every(w=>key(r.name).includes(w));}
+  function view() {
+    ensureFilters();
+    const find=key($('Busca').value);
+    const v=fTipo.active();
+    const rows=state.rows.filter(r=>fMes.has(r.p)&&fUni.has(key(r.unit))&&fTipo.has(key(r.type))&&filterText(find,r));
+    const selected=state.months.filter(m=>fMes.has(m)), coverage=state.coverage.filter(m=>selected.includes(m));
+    const recordKey=r=>tuple(r.p,rowKey(r.name,r.unit));
+    const included=new Set(rows.map(recordKey));
+    const matches=v?groups(state.rows,recordKey):null;
+    const extras=state.extras.filter(r=>{
+      const k=recordKey(r);
+      if(!included.has(k))return false;
+      if(!v)return true;
+      const types=new Set(matches.get(k).map(c=>key(c.type)));
+      return types.size===1&&fTipo.has([...types][0]);
+    });
+    const extraSum=Object.fromEntries(['Provento','Desconto'].map(k=>[k,extras.filter(r=>r.kind===k).reduce((t,r)=>t+r.amount,0)]));
+    const byMonth=groups(rows,r=>r.p);
+    const monthRows=selected.map(m=>[m,totals(byMonth.get(m)||[])]);
+    const groupRows=rollup(rows,r=>[r.unit,r.type]).sort((a,b)=>compare(a.names[0],b.names[0])||compare(a.names[1],b.names[1]));
+    const t=totals(rows), unique=new Set(rows.map(r=>key(r.name))).size;
+    const cText=coverage.length?`Detalhamento disponível em ${coverage.length} de ${selected.length} competência(s) deste recorte: ${coverage.map(short).join(', ')}. Os extras já integram os totais da folha e não são somados novamente.`:'Sem detalhamento de extras nas competências deste recorte.';
+    return {rows,extras,extraSum,monthRows,groupRows,t,unique,coverage,selected,cText:cText+(v?' Com filtro de vínculo, considera apenas extras cujo vínculo pode ser identificado sem ambiguidade.':''),filter:['Competências: '+fMes.desc(),'Unidades: '+fUni.desc(),'Vínculos: '+fTipo.desc(),find?'Busca: '+text($('Busca').value):''].filter(Boolean).join(' | ')};
+  }
+  function table(id,headers,rows,numeric=[],empty='Nenhum lançamento neste recorte.') {
+    const target=$(id);
+    if(!rows.length) {const note=el('p',empty);note.className='cp-muted';target.replaceChildren(note);return;}
+    const t=el('table'), h=t.createTHead().insertRow(), b=t.createTBody(), f=document.createDocumentFragment();
+    headers.forEach((label,i)=>{const th=el('th',label);th.scope='col';if(numeric.includes(i))th.className='cp-num';h.append(th);});
+    for(const row of rows){const tr=el('tr');row.forEach((val,i)=>{const td=el('td',val);if(numeric.includes(i))td.className='cp-num';tr.append(td);});f.append(tr);}
+    b.append(f);target.replaceChildren(t);
+  }
+  const amountValues=t=>[t.gross,t.discount,t.net,t.vr];
+  const amounts=t=>amountValues(t).map(brl);
+  const metrics=['Lançamentos','Proventos','Descontos','Líquido a pagar','VR/VT (controle)'];
+  const monthHead=['Competência',...metrics], groupHead=['Unidade','Vínculo',...metrics];
+  const detailHead=['Competência','Colaborador','Unidade','Vínculo',...metrics.slice(1)];
+  const extrasHead=['Competência','Colaborador','Unidade','Categoria','Descrição','Valor'];
+  const detailRows=(s,format)=>s.rows.map(r=>[short(r.p),r.name,r.unit,r.type,...amountValues(r).map(format)]);
+  const extraRows=(s,format)=>s.extras.map(r=>[short(r.p),r.name,r.unit,r.kind,r.description,format(r.amount)]);
+  const extraEmpty=s=>s.coverage.length?'Nenhum extra corresponde aos filtros.':'Valores não disponíveis para este recorte.';
+  const asMonth=s=>s.monthRows.map(([p,t])=>[label(p),num.format(t.count),...amounts(t)]);
+  const asGroup=s=>s.groupRows.map(g=>[...g.names,num.format(g.count),...amounts(g)]);
+  function render() {
+    if(!state)return;
+    const s=view();
+    const cards=[['Líquido a pagar',brl(s.t.net)],['Proventos',brl(s.t.gross)],['Descontos',brl(s.t.discount)],['VR/VT (controle)',brl(s.t.vr)],['Nomes distintos',num.format(s.unique)],['Lançamentos',num.format(s.t.count)],['Proventos extras',s.coverage.length?brl(s.extraSum.Provento):'Sem dados'],['Descontos extras',s.coverage.length?brl(s.extraSum.Desconto):'Sem dados']];
+    $('Cards').replaceChildren(...cards.map(([name,val],i)=>{const d=el('div');d.className='cp-card'+(!i?' cp-net':'');d.append(el('span',name),el('strong',val));return d;}));
+    $('Recorte').textContent=`${s.selected.length} competência(s) no recorte. Nomes distintos são contados sem CPF; lançamentos repetidos em meses ou vínculos diferentes permanecem na contagem de linhas.`;
+    $('Cobertura').textContent=s.cText;
+    table('Mensal',monthHead,asMonth(s),[1,2,3,4,5]);
+    table('Grupos',groupHead,asGroup(s),[2,3,4,5,6]);
+    table('Extras',extrasHead,extraRows(s,brl),[5],extraEmpty(s));
+    table('Detalhes',detailHead,detailRows(s,brl),[4,5,6,7]);
+    $('PDF').disabled=$('Excel').disabled=busy||!s.rows.length;
+  }
+  function reset() {
+    ensureFilters();$('Busca').value='';fMes.reset();fUni.reset();fTipo.reset();
+    render();
+  }
+  function open(pick) {
+    if(!$('Painel').hidden)return;
+    if(typeof fecharMenusExport==='function')fecharMenusExport();
+    oldScroll=window.scrollY;
+    document.getElementById('appContainer').hidden=true;
+    document.getElementById('appContainer').style.display='none';
+    $('Painel').hidden=false;window.scrollTo(0,0);$('Titulo').focus();
+    if(pick&&!state&&!busy)$('Arquivo').click();
+  }
+  function back() {
+    const app=document.getElementById('appContainer');
+    $('Painel').hidden=true;app.hidden=false;app.style.display='block';
+    $('Abrir').focus({preventScroll:true});window.scrollTo(0,oldScroll);
+  }
+  $('Abrir').addEventListener('click',()=>open(true));
+  $('Voltar').addEventListener('click',back);
+  $('Importar').addEventListener('click',()=>$('Arquivo').click());
+  $('Busca').addEventListener('input',render);
+  $('Limpar').addEventListener('click',reset);
+  $('Arquivo').addEventListener('change',async e=>{
+    const file=e.target.files[0];e.target.value='';
+    if(!file||busy)return;
+    busy=true;$('Importar').disabled=true;$('Excel').disabled=true;$('PDF').disabled=true;
+    status('Consolidando os lançamentos em memória…');
+    try {
+      if(!/\.xlsx$/i.test(file.name)||file.size>20*1024*1024)throw new Error('Selecione uma planilha .xlsx de até 20 MB.');
+      if(!window.XLSX)throw new Error('Não foi possível carregar as bibliotecas de Excel. Verifique a conexão e reabra a aplicação.');
+      const buf=await file.arrayBuffer();
+      const book=XLSX.read(buf,{type:'array'}), next=extract(book);
+      next.filename=file.name.replace(/\.xlsx$/i,'')+' - Recorte de Competências.xlsx';
+      state=next;fileMessage=`${file.name} · ${next.months.length} competência(s) · Consolidado em memória`;
+      ensureFilters();
+      fMes.set(next.months.map(p=>[p,label(p)]));
+      fUni.set(catalog(next.rows,'unit'));fTipo.set(catalog(next.rows,'type'));
+      $('ListaAlertas').replaceChildren(...next.alerts.map(a=>el('li',a)));
+      $('Alertas').hidden=!next.alerts.length;$('Alertas').open=true;
+      $('Conteudo').hidden=false;reset();status(fileMessage);
+    } catch(err) {status('Não foi possível importar: '+err.message+(state?' O painel continua exibindo a planilha anterior.':''),true);}
+    finally {busy=false;$('Importar').disabled=false;if(state)render();}
+  });
+  function excel(s) {
+    // Gerar um novo arquivo: nenhuma aba ou linha fora do recorte é copiada da origem.
+    const book=XLSX.utils.book_new(), reais=n=>n/100;
+    const cells=t=>[t.count,...amountValues(t).map(reais)];
+    function append(name,head,rows,widths,moneyFrom=null,filter=false) {
+      const sheet=XLSX.utils.aoa_to_sheet([head,...rows]);
+      sheet['!cols']=widths.map(wch=>({wch}));
+      if(filter&&rows.length)sheet['!autofilter']={ref:sheet['!ref']};
+      if(moneyFrom!==null)rows.forEach((r,idx)=>r.forEach((v,i)=>{
+        if(i>=moneyFrom&&typeof v==='number')sheet[XLSX.utils.encode_cell({r:idx+1,c:i})].z='"R$" #,##0.00';
+      }));
+      XLSX.utils.book_append_sheet(book,sheet,name);
+    }
+    append('Resumo do recorte',['Indicador','Valor'],[
+      ['Filtros aplicados',s.filter],['Nomes distintos',s.unique],['Lançamentos',s.t.count],
+      ...metrics.slice(1).map((n,i)=>[n,amountValues(s.t)[i]/100]),
+      ['Proventos extras',s.coverage.length?s.extraSum.Provento/100:'Sem dados'],
+      ['Descontos extras',s.coverage.length?s.extraSum.Desconto/100:'Sem dados'],
+      ['Cobertura dos extras',s.cText]
+    ],[26,105]);
+    const resumo=book.Sheets['Resumo do recorte'];
+    for(let i=5;i<=10;i++)if(resumo['B'+i]?.t==='n')resumo['B'+i].z='"R$" #,##0.00';
+    append('Evolução por competência',monthHead,[...s.monthRows.map(([p,t])=>[label(p),...cells(t)]),['Total do recorte',...cells(s.t)]],[23,15,17,17,18,18],2);
+    append('Unidade e vínculo',groupHead,s.groupRows.map(g=>[...g.names,...cells(g)]),[34,23,15,17,17,18,18],3,true);
+    append('Lançamentos individualizados',detailHead,detailRows(s,reais),[14,48,32,24,17,17,18,18],4,true);
+    append('Proventos e descontos extras',extrasHead,extraRows(s,reais),[14,48,32,16,58,17],5,true);
+    return new Blob([XLSX.write(book,{bookType:'xlsx',type:'array',compression:true})],{type:xMime});
+  }
+  $('Excel').addEventListener('click',async ()=>{
+    if(!state||busy)return;
+    try {
+      const s=view();if(!s.rows.length)return;
+      if(await salvarArquivoComSeletor(excel(s),state.filename,{mimeType:xMime,extension:'.xlsx',description:'Planilha Excel'}))status(fileMessage+' · Excel do recorte salvo.');
+    } catch(err) {status('Não foi possível gerar ou salvar o Excel do recorte: '+err.message,true);}
+  });
+
+  function pdf(s) {
+    if(!window.jspdf)throw new Error('Biblioteca de PDF indisponível. Verifique a conexão.');
+    const doc=new window.jspdf.jsPDF('landscape','mm','a4');
+    if(typeof doc.autoTable!=='function')throw new Error('Componente de tabelas do PDF indisponível.');
+    const w=doc.internal.pageSize.getWidth(), h=doc.internal.pageSize.getHeight(), m=14;
+    const navy=[15,76,129], green=[5,150,105], ink=[30,41,59];
+    doc.setProperties({title:'Análise de Competências - Grupo Labmedic',subject:'Relatório consolidado de folha de pagamento'});
+    const stamp=new Date().toLocaleString('pt-BR');
+    const clean=v=>String(v).replaceAll('\u00a0',' ');
+    const note=(str,y)=>{
+      doc.setTextColor(...ink);doc.setFont('helvetica','normal');doc.setFontSize(9);
+      for(const line of doc.splitTextToSize(clean(str),w-2*m)) {
+        if(y>h-19){doc.addPage();y=34;}
+        doc.text(line,m,y);y+=4.1;
+      }
+      return y;
+    };
+    let y=34;
+    y=note('Filtros: '+s.filter,y)+3;
+    if(y>h-44){doc.addPage();y=34;}
+    const card=[['LÍQUIDO A PAGAR',brl(s.t.net)],['PROVENTOS',brl(s.t.gross)],['DESCONTOS',brl(s.t.discount)],['VR/VT (CONTROLE)',brl(s.t.vr)],['LANÇAMENTOS',num.format(s.t.count)]];
+    const cw=(w-2*m-16)/5;
+    card.forEach(([title,val],i)=>{const x=m+i*(cw+4);doc.setFillColor(241,245,249);doc.roundedRect(x,y,cw,18,2,2,'F');doc.setTextColor(...(i===0?green:navy));doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text(title,x+3,y+6);doc.setFontSize(13);doc.text(clean(val),x+3,y+13);});
+    y+=25;
+    y=note(`${num.format(s.unique)} nome(s) distinto(s) no recorte. Quantidades da folha correspondem a linhas de lançamento.`,y)+1;
+    y=note(s.cText,y)+1;
+    if(s.coverage.length)y=note(`Extras no recorte: ${brl(s.extraSum.Provento)} em proventos e ${brl(s.extraSum.Desconto)} em descontos.`,y)+1;
+    function section(title,head,body,alignFrom) {
+      y+=5;if(y>h-42){doc.addPage();y=34;}
+      doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...navy);doc.text(title,m,y);
+      const aligned={};for(let i=alignFrom;i<head.length;i++)aligned[i]={halign:'right'};
+      doc.autoTable({startY:y+3,margin:{left:m,right:m,top:33,bottom:16},head:[head],body:body.map(r=>r.map(clean)),styles:{font:'helvetica',fontSize:8,cellPadding:2.2,textColor:ink,overflow:'linebreak'},headStyles:{fillColor:navy,textColor:[255,255,255]},alternateRowStyles:{fillColor:[241,245,249]},columnStyles:aligned,rowPageBreak:'avoid'});
+      y=doc.lastAutoTable.finalY+5;
+    }
+    section('Evolução por competência',monthHead,[...asMonth(s),['Total do recorte',num.format(s.t.count),...amounts(s.t)]],1);
+    section('Resumo por unidade e vínculo',groupHead,asGroup(s),2);
+    if(s.coverage.length) {
+      const x=s.coverage.map(p=>{const list=s.extras.filter(r=>r.p===p);return [label(p),num.format(list.length),...['Provento','Desconto'].map(k=>brl(list.filter(r=>r.kind===k).reduce((a,r)=>a+r.amount,0)))];});
+      section('Extras por competência com detalhamento',['Competência','Registros de extras','Proventos extras','Descontos extras'],x,1);
+    }
+    section(`Lançamentos individualizados (${num.format(s.rows.length)})`,detailHead,detailRows(s,brl),4);
+    if(s.extras.length) {
+      section(`Proventos e descontos extras individualizados (${num.format(s.extras.length)})`,extrasHead,extraRows(s,brl),5);
+    }
+    const pages=doc.getNumberOfPages();
+    for(let i=1;i<=pages;i++){
+      doc.setPage(i);doc.setFillColor(...navy);doc.rect(0,0,w,23,'F');doc.setFillColor(...green);doc.rect(0,23,w,1.2,'F');
+      doc.setFont('helvetica','bold');doc.setTextColor(255);doc.setFontSize(15);doc.text('GRUPO LABMEDIC',m,10);
+      doc.setFont('helvetica','normal');doc.setFontSize(11);doc.text('Análise de Competências | Relatório de folha de pagamento',m,17);
+      doc.setFontSize(8);doc.text('Emitido em '+stamp,w-m,10,{align:'right'});
+      doc.setDrawColor(203,213,225);doc.line(m,h-12,w-m,h-12);doc.setTextColor(...ink);
+      doc.text('Uso interno | Dados consolidados da planilha importada',m,h-7);doc.text(`Página ${i} de ${pages}`,w-m,h-7,{align:'right'});
+    }
+    return doc;
+  }
+  $('PDF').addEventListener('click',()=>{
+    if(!state||busy)return;
+    try {const s=view();if(!s.rows.length)return;showPdfPreview(pdf(s),'Labmedic - Analise de Competencias.pdf');}
+    catch(err){status('Não foi possível gerar o PDF: '+err.message,true);}
+  });
+})();
+
+</script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
