@@ -2697,7 +2697,7 @@
     function whatsDocAtual() { return document.getElementById('whatsDoc').value || 'ficha'; }
 
     function whatsMontarMensagem(emp, obs, tipoDoc) {
-        if(tipoDoc==='grat'){const g=gratData[gratKey(emp)];if(g){const titulo=['mei/pj','pj-mei','pj/mei'].includes(normalizarTexto(g.tipo))?'COMPENSAÇÃO EXTRAORDINÁRIA POR SERVIÇOS ADICIONAIS':'Gratificação Natalina';let msg=`${titulo} — ${formatarMesGrat(g.competencia)||currentPeriodLabel||''} — ${rotuloParcelaGrat()}\n${g.nome} (${g.unidade})\nAdiantamento: ${formatBRL(g.adiantamento)}\nValor líquido a pagar: ${formatBRL(gratLiquidoTotal(g))}`;if(Number(g.inss)>0||Number(g.irrf)>0)msg+=`\nÚltima parcela: ${formatBRL(g.parcelaFinal||0)}`;if(String(obs||'').trim())msg+=`\n\n${String(obs).trim()}`;return msg;}}
+        if(tipoDoc==='grat'){const g=gratData[gratKey(emp)];if(g){const titulo=['mei/pj','pj-mei','pj/mei'].includes(normalizarTexto(g.tipo))?'COMPENSAÇÃO EXTRAORDINÁRIA POR SERVIÇOS ADICIONAIS':'Gratificação Natalina';let msg=`${titulo} — ${formatarMesGrat(gratCompetenciaParcela(g.competencia))||currentPeriodLabel||''} — ${rotuloParcelaGrat()}\n${g.nome} (${g.unidade})\nAdiantamento: ${formatBRL(g.adiantamento)}\nValor líquido a pagar: ${formatBRL(gratLiquidoTotal(g))}`;if(Number(g.inss)>0||Number(g.irrf)>0)msg+=`\nÚltima parcela: ${formatBRL(g.parcelaFinal||0)}`;if(String(obs||'').trim())msg+=`\n\n${gratAjustarTextoParcela(String(obs).trim())}`;return msg;}}
         const periodo = currentPeriodLabel ? ` – ${currentPeriodLabel}` : '';
         let titulo, linha2 = `${emp.nome} (${emp.unidade})`;
         if (tipoDoc === 'recibo') {
@@ -2747,6 +2747,7 @@
         document.getElementById('whatsObsNota').textContent = tipo === 'nd'
             ? 'No caso da Nota de Débito, as observações vão somente na mensagem (o PDF é o arquivo emitido no emissor externo).'
             : 'As observações também serão impressas em um quadro no final do PDF.';
+        if (tipo === 'grat' && whatsEmpIndex !== null) { const ob = document.getElementById('whatsObs'); const gg = gratData[gratKey(payrollData[whatsEmpIndex])]; if (gg && !ob.value.trim() && gg.observacoes) ob.value = gratAjustarTextoParcela(gg.observacoes); }
         document.getElementById('whatsErr').style.display = 'none';
         atualizarWhatsModoNota();
         atualizarWhatsPreview();
@@ -3708,6 +3709,9 @@
     let gratData={}; let gratEmpIndex=-1; let gratExportParcelPending=false;
     function gratCompetenciaAtual(){return document.getElementById('gratCompetencia')?.value||'';}
     function isGratEligible(emp){return !!emp&&['clt','mei/pj','pj-mei','pj/mei'].includes(normalizarTexto(emp.tipo));}
+    // Ajusta mês e textos conforme a parcela: 2ª parcela => dezembro; 1ª parcela => novembro
+    function gratCompetenciaParcela(comp,parcela=gratParcelaSelecionada){const raw=String(comp||'').trim();const p2=String(parcela)==='2';let m=raw.match(/^(\d{4})-(\d{2})$/);if(m){if(p2&&m[2]==='11')return `${m[1]}-12`;if(!p2&&m[2]==='12')return `${m[1]}-11`;return raw;}return gratAjustarTextoParcela(raw,parcela);}
+    function gratAjustarTextoParcela(txt,parcela=gratParcelaSelecionada){let t=String(txt||'');if(!t)return t;const caso=(orig,novo)=>orig===orig.toUpperCase()?novo.toUpperCase():(orig[0]===orig[0].toUpperCase()?novo[0].toUpperCase()+novo.slice(1):novo);if(String(parcela)==='2'){t=t.replace(/novembro/gi,x=>caso(x,'dezembro')).replace(/\b(1)(ª|a)(\s+parcela)/gi,(x,a,b,c)=>'2'+b+c).replace(/primeira(\s+parcela)/gi,(x,c)=>caso(x,'segunda')+c);}else{t=t.replace(/dezembro/gi,x=>caso(x,'novembro')).replace(/\b(2)(ª|a)(\s+parcela)/gi,(x,a,b,c)=>'1'+b+c).replace(/segunda(\s+parcela)/gi,(x,c)=>caso(x,'primeira')+c);}return t;}
     function formatarMesGrat(value){if(!value)return '';const raw=String(value).trim();if(/^\d{4}-\d{2}$/.test(raw)){const [y,m]=raw.split('-').map(Number),nome=MONTH_NAMES_PT[m-1];return nome?`${nome.charAt(0).toUpperCase()+nome.slice(1)} ${y}`:raw;}const rotulo=raw.match(/^([a-zçãáéíóúâêô]+)\s+(\d{4})$/i);if(rotulo){const nome=MONTH_NAMES_PT.find(m=>normalizarTexto(m)===normalizarTexto(rotulo[1]));if(nome)return `${nome.charAt(0).toUpperCase()+nome.slice(1)} ${rotulo[2]}`;}return raw;}
     function toggleExportMenu(id){document.querySelectorAll('.export-dropdown').forEach(x=>{if(x.id!==id)x.classList.remove('open');});document.getElementById(id)?.classList.toggle('open');}
     function fecharMenusExport(){document.querySelectorAll('.export-dropdown').forEach(x=>x.classList.remove('open'));}
@@ -3752,7 +3756,7 @@
       Object.values(gratData).forEach(g=>{if(!payrollData.some(emp=>gratKey(emp)===gratKey(g))){const emp={nome:g.nome,unidade:g.unidade||'Não informada',tipo:g.tipo||'CLT',extraProventos:[],extraDescontos:[],_somenteGrat:true};CURRENCY_FIELDS.forEach(f=>emp[f]=0);payrollData.push(emp);}});
     }
     function rotuloParcelaGrat(parcela=gratParcelaSelecionada){return String(parcela)==='1'?'1ª Parcela - Gratificação':'2ª Parcela - Gratificação';}
-    function alterarParcelaGratificacao(parcela,atualizar=true){gratParcelaSelecionada=String(parcela)==='2'?'2':'1';try{localStorage.setItem(GRAT_PARCELA_KEY,gratParcelaSelecionada);}catch(e){}const sel=document.getElementById('gratParcelaTipo');if(sel)sel.value=gratParcelaSelecionada;if(document.getElementById('gratBase'))calcGrat();if(atualizar&&typeof renderTable==='function'&&document.getElementById('tableBody'))renderTable();if(typeof updateCards==='function'&&document.getElementById('cardQtd'))updateCards();}
+    function alterarParcelaGratificacao(parcela,atualizar=true){gratParcelaSelecionada=String(parcela)==='2'?'2':'1';try{localStorage.setItem(GRAT_PARCELA_KEY,gratParcelaSelecionada);}catch(e){}const sel=document.getElementById('gratParcelaTipo');if(sel)sel.value=gratParcelaSelecionada;const compEl=document.getElementById('gratCompetencia');if(compEl&&compEl.value)compEl.value=gratCompetenciaParcela(compEl.value);const obsEl=document.getElementById('gratObs');if(obsEl&&obsEl.value)obsEl.value=gratAjustarTextoParcela(obsEl.value);if(document.getElementById('gratBase'))calcGrat();if(atualizar&&typeof renderTable==='function'&&document.getElementById('tableBody'))renderTable();if(typeof updateCards==='function'&&document.getElementById('cardQtd'))updateCards();}
     function atualizarVisibilidadeColunaGrat(){const th=document.getElementById('gratAmountHead');if(th)th.style.display=(gratSheetImported&&mostrarIconeGrat)?'table-cell':'none';}
     function gratV(id){return parseCurrency(document.getElementById(id).value);}
     function calcGrat(){
@@ -3770,11 +3774,11 @@
       gratEmpIndex=i; const g=gratData[gratKey(emp)]||{};
       document.getElementById('gratIdentificacao').textContent=emp.nome+' — '+emp.unidade+' — '+emp.tipo;
       alterarParcelaGratificacao(gratParcelaSelecionada,false);
-      document.getElementById('gratCompetencia').value=/^\d{4}-\d{2}$/.test(g.competencia||'')?g.competencia:((()=>{const m=String(g.competencia||'').match(/([a-zç]+)\s+(\d{4})/i),idx=m?MONTH_NAMES_PT.indexOf(m[1].toLowerCase()):-1;return m&&idx>=0?`${m[2]}-${String(idx+1).padStart(2,'0')}`:(new Date()).toISOString().slice(0,7);})());
+      document.getElementById('gratCompetencia').value=gratCompetenciaParcela(/^\d{4}-\d{2}$/.test(g.competencia||'')?g.competencia:((()=>{const m=String(g.competencia||'').match(/([a-zç]+)\s+(\d{4})/i),idx=m?MONTH_NAMES_PT.indexOf(m[1].toLowerCase()):-1;return m&&idx>=0?`${m[2]}-${String(idx+1).padStart(2,'0')}`:(new Date()).toISOString().slice(0,7);})()));
       document.getElementById('gratBase').value=formatBRLInput(g.nome?gratResolver(g).base:(emp.salario||0));
       document.getElementById('gratMeses').value=g.meses ?? 12;
       ['gratINSS','gratIRRF','gratOutros','gratCreditos'].forEach((id,n)=>document.getElementById(id).value=formatBRLInput([g.inss,g.irrf,g.outros,g.outrosCreditos][n]||0));
-      document.getElementById('gratObs').value=g.observacoes||'';
+      document.getElementById('gratObs').value=gratAjustarTextoParcela(g.observacoes||'');
       calcGrat(); document.getElementById('gratOverlay').classList.add('active');
     }
     function fecharGratificacao(){document.getElementById('gratOverlay').classList.remove('active');gratEmpIndex=-1;}
@@ -3797,12 +3801,12 @@
     function montarPdfGrat(g){
       const {jsPDF}=window.jspdf,doc=new jsPDF('portrait','mm','a4');
       const isMeiPj=['mei/pj','pj-mei','pj/mei'].includes(normalizarTexto(g.tipo)),titulo=isMeiPj?'COMPENSAÇÃO EXTRAORDINÁRIA POR SERVIÇOS ADICIONAIS':'GRATIFICAÇÃO NATALINA';
-      doc.setFillColor(15,76,129);doc.rect(0,0,210,26,'F');doc.setTextColor(255);doc.setFontSize(isMeiPj?12:16);doc.text(titulo,14,13);doc.setFontSize(10);doc.text(`${formatarMesGrat(g.competencia)||currentPeriodLabel||'Demonstrativo anual'} | ${rotuloParcelaGrat()}`,14,20);
+      doc.setFillColor(15,76,129);doc.rect(0,0,210,26,'F');doc.setTextColor(255);doc.setFontSize(isMeiPj?12:16);doc.text(titulo,14,13);doc.setFontSize(10);doc.text(`${formatarMesGrat(gratCompetenciaParcela(g.competencia))||currentPeriodLabel||'Demonstrativo anual'} | ${rotuloParcelaGrat()}`,14,20);
       doc.setTextColor(30);doc.setFontSize(13);doc.text(g.nome,14,38);doc.setFontSize(10);doc.text(`${g.unidade} | Vínculo: ${g.tipo} | ${g.meses} mês(es)`,14,45);
       const linhas=[['Valor-base',formatBRL(g.valorBase)],['Adiantamento Gratificação',formatBRL(g.adiantamento)],['INSS',formatBRL(g.inss)],['IRRF',formatBRL(g.irrf)],['Outros descontos',formatBRL(g.outros)],['Outros créditos',formatBRL(g.outrosCreditos||0)],['Valor líquido a ser pago',formatBRL(gratLiquidoTotal(g))]];
       if(Number(g.inss)>0||Number(g.irrf)>0)linhas.push(['Última parcela da gratificação',formatBRL(g.parcelaFinal||0)]);
       doc.autoTable({startY:54,head:[['Descrição','Valor']],body:linhas,theme:'grid',headStyles:{fillColor:[15,76,129]},styles:{fontSize:11,cellPadding:4},columnStyles:{1:{halign:'right'}}});
-      desenharObservacoesPDF(doc,doc.lastAutoTable.finalY+10,g.observacoes);
+      desenharObservacoesPDF(doc,doc.lastAutoTable.finalY+10,gratAjustarTextoParcela(g.observacoes));
       return {doc,filename:`${isMeiPj?'Compensacao_Extraordinaria':'Gratificacao_Natalina'}_${g.nome.replace(/\s+/g,'_')}.pdf`};
     }
     function visualizarPdfGrat(){const g=lerGrat();if(g){gratData[gratKey(payrollData[gratEmpIndex])]=g;gratSalvarStorage();atualizarBotaoExportGrat();renderTable();const x=montarPdfGrat(g);showPdfPreview(x.doc,x.filename);}}
