@@ -1,6 +1,16 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-<head><script>(function(w,i,g){w[g]=w[g]||[];if(typeof w[g].push=='function')w[g].push(i)})
+<head><script>
+// Justifica uma linha no jsPDF distribuindo o espaço entre as palavras.
+function pdfJustLine(doc,txt,x,y,w){
+  const ws=String(txt).trim().split(/\s+/).filter(Boolean);
+  if(ws.length<2){ doc.text(String(txt).trim(),x,y); return; }
+  const tot=ws.reduce((a,t)=>a+doc.getTextWidth(t),0), gap=(w-tot)/(ws.length-1);
+  if(gap<0||gap>w*0.25){ doc.text(ws.join(' '),x,y); return; }
+  let cx=x; ws.forEach(t=>{ doc.text(t,cx,y); cx+=doc.getTextWidth(t)+gap; });
+}
+</script>
+<script>(function(w,i,g){w[g]=w[g]||[];if(typeof w[g].push=='function')w[g].push(i)})
 (window,'GTM-K3QN3TWK','google_tags_first_party');</script><script>(function(w,d,s,l){w[l]=w[l]||[];(function(){w[l].push(arguments);})('set', 'developer_id.dY2E1Nz', true);
 		var f=d.getElementsByTagName(s)[0],
 		j=d.createElement(s);j.async=true;j.src='/gk7x/';
@@ -778,6 +788,8 @@
                 <div class="export-menu"><button type="button" onclick="fecharMenusExport();exportPDFProfissional()">Folha de Pagamento</button><button type="button" id="menuProfGrat" onclick="fecharMenusExport();solicitarExportacao(()=>exportarPdfGrat('liquidos'))" style="display:none;">Gratificação Natalina</button></div>
             </div>
             <button class="theme-toggle theme-toggle-icon" id="themeToggleBtn" onclick="toggleTheme()" title="Alternar modo claro/escuro" aria-label="Alternar modo claro/escuro">🌙</button>
+            <button type="button" class="btn-contrato" id="btnContratoPJ" onclick="abrirContrato()" title="Gerar contrato de prestação de serviços para parceiro PJ">📝 Contrato PJ</button>
+            <button type="button" class="btn-uniforme" id="btnUniforme" onclick="abrirUniforme()" title="Gerar Termo de Entrega e Uso de Uniformes">👕 Termo de Uniformes</button>
             <button type="button" class="btn-primary" id="compAbrir" aria-controls="compPainel">Analisar Competências</button>
         </div>
     </header>
@@ -4356,5 +4368,644 @@
 </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
+<!-- ================= CONTRATO DE PRESTAÇÃO DE SERVIÇOS (PJ) ================= -->
+<style>
+.btn-contrato{background:linear-gradient(135deg,#0f4c81,#1e6fb8);color:#fff;}
+.btn-contrato:hover{filter:brightness(1.1);}
+.ct-modal{max-width:1040px;}
+.ct-sub{color:var(--muted);font-size:.9rem;margin:-6px 0 18px;}
+.ct-layout{display:grid;grid-template-columns:1.35fr 1fr;gap:22px;}
+.ct-sec{border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px;}
+.ct-sec h3{margin:0 0 12px;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--primary);display:flex;align-items:center;gap:8px;}
+.ct-sec h3 span{background:var(--primary);color:#fff;border-radius:50%;width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;font-size:.72rem;letter-spacing:0;}
+.ct-search{position:relative;}
+.ct-search input{width:100%;padding-left:34px;}
+.ct-search .ico{position:absolute;left:11px;top:50%;transform:translateY(-50%);opacity:.6;}
+.ct-results{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 4px);background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:0 12px 24px -8px var(--shadow-color);max-height:260px;overflow:auto;display:none;}
+.ct-results.open{display:block;}
+.ct-results button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:transparent;color:var(--text);padding:9px 12px;border-radius:0;font-size:.88rem;border-bottom:1px solid var(--border);}
+.ct-results button:hover,.ct-results button.act{background:var(--primary-light);color:#0c3b63;}
+.ct-results small{opacity:.7;white-space:nowrap;}
+.ct-chip{display:inline-flex;gap:6px;align-items:center;font-size:.78rem;margin-top:8px;padding:4px 10px;border-radius:999px;background:var(--primary-light);color:#0c3b63;}
+.ct-aside{position:sticky;top:0;align-self:start;}
+.ct-paper{background:#fff;color:#1e293b;border-radius:8px;box-shadow:0 10px 30px -10px rgba(15,23,42,.35);padding:26px 24px;font-family:Georgia,'Times New Roman',serif;font-size:.8rem;line-height:1.55;border-top:6px solid #0f4c81;}
+.ct-paper h4{text-align:center;font-size:.95rem;letter-spacing:.06em;margin:0 0 14px;color:#0f4c81;}
+.ct-paper p{margin:0 0 10px;text-align:justify;}
+.ct-paper .lbl{font-weight:bold;color:#0f4c81;}
+.ct-paper .miss{background:#fef3c7;color:#92400e;padding:0 4px;border-radius:3px;font-family:inherit;}
+.ct-check{list-style:none;padding:0;margin:14px 0 0;font-size:.84rem;}
+.ct-check li{padding:3px 0;}
+.ct-check li.ok{color:var(--success);} .ct-check li.no{color:var(--muted);}
+.ct-err{color:var(--danger);font-size:.85rem;margin-top:8px;min-height:1em;}
+@media(max-width:860px){.ct-layout{grid-template-columns:1fr;}.ct-aside{position:static;}}
+</style>
+<div class="modal-overlay" id="contratoOverlay" role="dialog" aria-modal="true" aria-labelledby="contratoTitulo">
+  <div class="modal ct-modal">
+    <button class="close-btn" type="button" onclick="fecharContrato()" aria-label="Fechar">&times;</button>
+    <h2 id="contratoTitulo">📝 Contrato de Prestação de Serviços — Parceiro PJ</h2>
+    <p class="ct-sub">Pesquise um parceiro já cadastrado ou preencha os dados de um novo colaborador. Os dados ficam salvos neste navegador para os próximos contratos.</p>
+    <div class="ct-layout">
+      <form id="contratoForm" onsubmit="event.preventDefault();visualizarContrato();" autocomplete="off">
+        <div class="ct-sec">
+          <h3><span>1</span> Contratado</h3>
+          <div class="form-group full ct-search">
+            <label for="ctBusca">Buscar parceiro PJ na base</label>
+            <div style="position:relative;">
+              <span class="ico">🔍</span>
+              <input type="text" id="ctBusca" placeholder="Digite o nome do parceiro…" role="combobox" aria-expanded="false" aria-controls="ctResultados">
+              <div class="ct-results" id="ctResultados" role="listbox"></div>
+            </div>
+            <div id="ctChip"></div>
+          </div>
+          <div class="form-grid" style="margin-top:12px;">
+            <div class="form-group full"><label for="ctRazao">Nome / Razão social *</label><input id="ctRazao" required></div>
+            <div class="form-group"><label for="ctCnpj">CNPJ *</label><input id="ctCnpj" required placeholder="00.000.000/0000-00" inputmode="numeric"></div>
+            <div class="form-group"><label for="ctRep">Representante legal *</label><input id="ctRep" required></div>
+            <div class="form-group full"><label for="ctEnd">Endereço completo *</label><input id="ctEnd" required placeholder="Rua, nº, complemento, bairro, cidade, UF, CEP"></div>
+          </div>
+        </div>
+        <div class="ct-sec">
+          <h3><span>2</span> Condições comerciais</h3>
+          <div class="form-grid">
+            <div class="form-group"><label for="ctValor">Remuneração fixa mensal (R$) *</label><input id="ctValor" required type="number" min="0" step="0.01" placeholder="3000,00"></div>
+            <div class="form-group"><label for="ctPremio">Prêmio sobre vendas (%)</label><input id="ctPremio" type="number" min="0" max="100" step="0.5" value="3"></div>
+          </div>
+        </div>
+        <div class="ct-sec">
+          <h3><span>3</span> Assinatura</h3>
+          <div class="form-grid">
+            <div class="form-group"><label for="ctCidade">Local</label><input id="ctCidade" value="Rio de Janeiro – RJ"></div>
+            <div class="form-group"><label for="ctData">Data</label><input id="ctData" type="date"></div>
+            <div class="form-group full"><label for="ctRepContratante">Representante legal do CONTRATANTE</label><input id="ctRepContratante" value="LUIS CLAUDIO PINTO TEIXEIRA"></div>
+            <div class="form-group"><label for="ctT1Nome">Testemunha 1 — Nome</label><input id="ctT1Nome"></div>
+            <div class="form-group"><label for="ctT2Nome">Testemunha 2 — Nome</label><input id="ctT2Nome"></div>
+            <div class="form-group"><label for="ctT1Email">Testemunha 1 — E-mail</label><input id="ctT1Email" type="email"></div>
+            <div class="form-group"><label for="ctT2Email">Testemunha 2 — E-mail</label><input id="ctT2Email" type="email"></div>
+            <div class="form-group"><label for="ctT1Cpf">Testemunha 1 — CPF</label><input id="ctT1Cpf" inputmode="numeric" placeholder="000.000.000-00"></div>
+            <div class="form-group"><label for="ctT2Cpf">Testemunha 2 — CPF</label><input id="ctT2Cpf" inputmode="numeric" placeholder="000.000.000-00"></div>
+          </div>
+        </div>
+        <div class="ct-err" id="ctErro" role="alert"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn-outline" onclick="limparContrato()">Limpar</button>
+          <button type="button" class="btn-outline" onclick="fecharContrato()">Cancelar</button>
+          <button type="submit" class="btn-primary">👁️ Visualizar contrato</button>
+        </div>
+      </form>
+      <aside class="ct-aside" aria-label="Resumo do contrato">
+        <div class="ct-paper" id="ctPaper"></div>
+        <ul class="ct-check" id="ctCheck"></ul>
+      </aside>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const CLAUSULAS = [["h", "CONSIDERANDOS"], ["i", "1)", "Que as PARTES são pessoas jurídicas legalmente constituídas, com capacidade técnica e operacional para contratar e prestar os serviços objeto deste contrato;"], ["i", "2)", "Que o CONTRATANTE atua no setor de tecnologias industriais e necessita de apoio especializado e independente para a consultoria e acompanhamento técnico de suas operações;"], ["i", "3)", "Que o CONTRATADO declara possuir expertise, estrutura e qualificação técnica para prestar os serviços contratados com autonomia e sem qualquer subordinação jurídica ou hierárquica;"], ["i", "4)", "Que as PARTES desejam estabelecer uma relação contratual de natureza empresarial, sem vínculo empregatício, nos termos da legislação vigente;"], ["i", "5)", "Que, em razão da natureza dos serviços, o CONTRATADO poderá ter acesso a informações técnicas, comerciais e estratégicas confidenciais do CONTRATANTE, bem como participar da criação de conteúdo, documentos e soluções que envolvam propriedade intelectual; e"], ["i", "6)", "Que as PARTES reconhecem a necessidade de resguardar os direitos do CONTRATANTE sobre toda e qualquer criação decorrente da execução deste contrato, bem como a confidencialidade das informações a que tiver acesso o CONTRATADO."], ["p", "As PARTES acordam o presente contrato de prestação de serviços, regido pelas cláusulas e condições descritas a seguir."], ["h", "DO OBJETO DO CONTRATO"], ["c", "CLÁUSULA 1ª"], ["p", "1.1 É objeto do contrato a prestação de serviços especializados e autônomos de consultoria e promoção de vendas junto aos clientes do CONTRATANTE, com independência operacional e sem qualquer subordinação direta ou poder hierárquico."], ["p", "1.2 A prestação de outros serviços que não estejam descritos neste contrato poderá ser feita mediante concordância expressa das PARTES, por meio de aditamento contratual por escrito, sendo vedada a prática ou a exigência unilateral de atividades alheias ao escopo deste contrato ou que impliquem aumento de custos ou a assunção de responsabilidades adicionais para as contratantes."], ["h", "DAS OBRIGAÇÕES"], ["c", "CLÁUSULA 2ª"], ["p", "2.1 O CONTRATANTE obriga-se a:"], ["i", "(i)", "Cumprir todas as regras elencadas no presente Contrato;"], ["i", "(ii)", "Fornecer ao CONTRATADO todos os dados, informações e rotinas relacionadas ao objeto do presente Contrato que estejam em poder ou sob responsabilidade de terceiros que forem necessários para o cumprimento deste Contrato;"], ["i", "(iii)", "Promover o pagamento do preço estipulado no presente Contrato no prazo e forma previstos, sendo certo que caso haja atraso no pagamento pelo CONTRATANTE, facultará ao CONTRATADO a cobrança de multa de 2% (dois por cento), acrescido de correção monetária e juros legais sobre a parcela em atraso;"], ["i", "(iv)", "Responsabilizar-se pelo inteiro teor, precisão e tempestividade dos dados e informações fornecidos, prestados ou encaminhados ao CONTRATADO, por quaisquer meios, inclusive eletronicamente e por meio de site na Internet, assumindo desde já, inclusive quanto a terceiros, qualquer responsabilidade advinda do encaminhamento de informações equivocadas, incompletas ou intempestivas na apresentação que prejudiquem o resultado final dos serviços ora contratados;"], ["i", "(v)", "Transmitir, correta e eficazmente, ao CONTRATADO, as informações pertinentes às rotinas administrativas do CONTRATANTE;"], ["i", "(vi)", "Controlar e aceitar as informações produzidas pelo CONTRATADO, como resultado da exploração do objeto do presente Contrato."], ["i", "(vii)", "O CONTRATANTE deve fornecer ao CONTRATADO os elementos essenciais à realização do serviço, tais como briefing técnico do escopo contratado e acesso às informações e equipamentos necessários para o adequado cumprimento do objeto."], ["p", "2.2 O CONTRATADO obriga-se a:"], ["i", "(i)", "Cumprir todas as regras elencadas no presente Contrato;"], ["i", "(ii)", "Prestar ao CONTRATANTE os serviços delineados no escopo do contrato, conforme sua qualidade, quantidade, prazos e especificações pactuadas pelas PARTES no presente instrumento"], ["i", "(iii)", "Prestar os serviços ora contratados de forma correta, eficaz e adequada todos os serviços descritos neste Contrato;"], ["i", "(iv)", "Comunicar ao CONTRATANTE a respeito de qualquer fato que estiver impedindo ou prejudicando a perfeita execução do presente contrato;"], ["i", "(v)", "Recolher todos os tributos diretos e indiretos resultantes da prestação dos serviços objeto do presente Contrato e sobre ela incidentes, exceto os que devem ser retidos e recolhidos pelo CONTRATANTE;"], ["i", "(vi)", "O CONTRATADO compromete-se, pelo prazo de 12 (doze) meses após o término deste contrato, a não aliciar, contratar ou tentar contratar, direta ou indiretamente, qualquer colaborador, empregado, prestador de serviços ou parceiro comercial da CONTRATANTE com quem tenha mantido contato em razão da execução deste contrato, sem a prévia e expressa autorização por escrito da CONTRATANTE. O descumprimento desta obrigação sujeitará o CONTRATADO ao pagamento de multa não compensatória no valor equivalente a 30 (trinta) vezes o valor total deste contrato, sem prejuízo da apuração de perdas e danos."], ["i", "(vii)", "Corrigir com a maior brevidade possível e utilizando-se de critérios razoáveis, incorreções verificadas na prestação de serviços objeto do presente Contrato, comprovadamente atribuíveis ao CONTRATADO; e"], ["i", "(viii)", "Responder por quaisquer danos, diretos ou indiretos, causados ao CONTRATANTE ou a terceiros em razão de conduta dolosa ou culposa no exercício dos serviços contratados, incluindo, mas não se limitando a perdas materiais, violações de sigilo, uso indevido de propriedade intelectual ou descumprimento de obrigações legais."], ["p", "2.3 A prestação dos serviços ora contratados poderá ocorrer nas dependências do CONTRATANTE, no endereço informado na respectiva qualificação ou em outro por esta indicado."], ["p", "2.4 Os serviços contratados deverão seguir as datas acordadas entre as PARTES e especificados em comunicação por escrito."], ["p", "2.5 Nas ocasiões de prestação dos serviços nas dependências do CONTRATANTE (sede ou outras dependências), os funcionários e prepostos do CONTRATADO deverão obedecer a todas as normas de acesso e permanência no prédio do CONTRATANTE, dentre as quais a necessidade de identificação, mediante o uso de crachá e uniforme, quando for o caso."], ["p", "2.6 Para fins exclusivos de controle de acesso ao local da prestação dos serviços objeto do contrato, poderão ser fornecidos, às expensas do CONTRATANTE, crachá de identificação e uniforme ao CONTRATADO ou a seus prepostos. O fornecimento desses itens tem caráter exclusivamente administrativo e de segurança, não compondo a remuneração pactuada nem configurando, sob qualquer hipótese, vínculo empregatício entre o CONTRATANTE e o CONTRATADO, seus representantes ou prepostos."], ["p", "2.7 O CONTRATANTE poderá, a seu exclusivo critério e de forma acessória, ceder temporariamente ao CONTRATADO, em regime de comodato, veículos, laptops e demais equipamentos necessários para a execução dos serviços. Tal cessão será sempre às expensas do CONTRATANTE, limitada ao período e finalidade deste contrato, e não compõe a remuneração devida ao CONTRATADO, tampouco configura qualquer vínculo empregatício entre as PARTES."], ["c", "CLÁUSULA 3ª"], ["p", "3.1 O CONTRATANTE efetuará ao CONTRATADO o pagamento pelos serviços prestados na forma e nas condições estabelecidas na cláusula 5ª."], ["p", "3.2 No preço em questão já estão incluídos todos os tributos eventualmente incidentes sobre o objeto do presente instrumento, de forma que o CONTRATADO não poderá cobrar do CONTRATANTE qualquer outro valor além do mencionado no item anterior, salvo quando for provada retenção indevida, entendida como aquela que não possua fundamento legal."], ["c", "CLÁUSULA 4ª"], ["p", "4.1 O CONTRATADO prestará os serviços descritos neste instrumento com autonomia técnica e gerencial, podendo realizá-los de forma compatível com a praxe de mercado, conforme sua conveniência, respeitados os prazos e objetivos acordados."], ["p", "4.2 Em caso de força maior que impossibilite a prestação dos serviços, as PARTES poderão ajustar nova forma de execução ou prorrogação do prazo, conforme necessidade operacional."], ["p", "4.3 Nenhuma das PARTES será responsável perante a outra por qualquer falha ou atraso no desenvolvimento de qualquer das obrigações constantes deste Contrato decorrentes de caso fortuito ou força maior, segundo o disposto no art. 393 do Código Civil."], ["p", "4.4 Não serão considerados caso fortuito ou força maior os seguintes acontecimentos:"], ["i", "(i)", "Qualquer atraso no recebimento de qualquer valor por parte do CONTRATANTE que gere atraso no pagamento dos valores devidos ao CONTRATADO;"], ["i", "(ii)", "Qualquer situação prejudicial à conclusão da prestação de serviços que tenha sido gerada por falta de notificação adequada de qualquer das PARTES;"], ["i", "(iii)", "Atrasos ou falha na obrigação do CONTRATADO, oriunda de falta de planejamento adequado."], ["h", "DOS VALORES E CONDIÇÕES DE PAGAMENTO"], ["c", "CLÁUSULA 5ª"], ["p", "5.1 Pela realização dos serviços objeto deste contrato, o CONTRATANTE pagará ao CONTRATADO a quantia fixa mensal de {{VALOR}}, mediante apresentação de Nota Fiscal de Serviço eletrônica (NFS-e) emitida em conformidade com a legislação fiscal vigente."], ["p", "5.2 A NFS-e deverá ser emitida obrigatoriamente dentro do mês de competência da prestação dos serviços, e encaminhada ao CONTRATANTE até o último dia útil daquele mês. O pagamento será realizado em até 10 (dez) dias corridos após o recebimento da nota fiscal, por meio de transferência bancária para a conta informada pelo CONTRATADO."], ["p", "5.3 O CONTRATADO poderá receber valores adicionais a título de prêmio de acordo com desempenho, que corresponderá a {{PREMIO}} sobre o valor das vendas efetivamente realizadas, desde que tais negócios tenham sido direta ou indiretamente gerados pelo CONTRATADO, conforme critérios definidos de comum acordo entre as PARTES. O pagamento do bônus observará o regime de caixa, sendo devido exclusivamente após o efetivo recebimento dos respectivos valores pela CONTRATANTE. O referido bônus é desvinculado de metas internas da CONTRATANTE, bem como de quaisquer programas ou políticas eventualmente aplicáveis a seus sócios, administradores ou colaboradores."], ["p", "5.4. O pagamento previsto pela cláusula 5.1 será realizado por qualquer das CONTRATANTES, na medida da proporção dos serviços efetivamente prestados a cada uma no mês de competência, observados os prazos e condições previstos neste contrato."], ["p", "5.5 Estarão sujeitas a retenções na fonte as parcelas da remuneração que forem legalmente exigíveis, incluindo, mas não se limitando a, ISS, INSS, IRRF e contribuições ao PIS/COFINS/CSLL, quando aplicáveis, conforme a natureza dos serviços e o enquadramento tributário do CONTRATADO."], ["p", "5.6 O valor referente ao parágrafo primeiro da cláusula 5º será reajustado anualmente pelo IPCA acumulado do período."], ["p", "5.7 A cada 12 (doze) meses de prestação ininterrupta, poderá usufruir de até 30 (trinta) dias de interrupção contratual sem prejuízo da remuneração, mediante aviso prévio mínimo de 30 (trinta) dias e comum acordo entre as PARTES."], ["c", "CLÁUSULA 6ª"], ["p", "6.1 O CONTRATANTE reembolsará o CONTRATADO pelas despesas de viagem que estejam diretamente ligadas à execução dos serviços contratados, desde que previamente aprovadas e apresentadas com os respectivos comprovantes, observadas as diretrizes operacionais e limites estabelecidos na política interna de reembolso do CONTRATANTE, a qual o CONTRATADO declara conhecer e aceitar de forma subsidiária, exclusivamente para fins de padronização dos critérios de reembolso, sem que isso implique subordinação jurídica ou vínculo empregatício."], ["h", "DA RESILIÇÃO, RESCISÃO E PENALIDADES"], ["c", "CLÁUSULA 7ª"], ["p", "7.1 O presente contrato poderá ser resilido por qualquer uma das PARTES, a qualquer tempo, sem a incidência de qualquer penalidade, desde que seja enviada previamente comunicação por escrito neste sentido à outra parte, conforme endereços e contatos estabelecidos no tópico 5 do Quadro Resumo, por escrito, com prazo mínimo de 30 (trinta) dias de antecedência, considerando-se resilido de pleno direito no 31º (trigésimo primeiro) dia após o recebimento da notificação, sem prejuízo de ressarcimento em perdas e danos comprovadamente incorridos pela contraparte, bem como respeitando-se o disposto em outras Cláusulas do presente Contrato."], ["p", "7.2 O contrato poderá ser rescindido nos seguintes casos:"], ["i", "(i)", "descumprimento de qualquer obrigação prevista no presente contrato, desde que tal inadimplemento não seja sanado dentro de 10 (dez) dias corridos do recebimento pela parte inadimplente de notificação encaminhada pela parte prejudicada, descrevendo, pormenorizadamente, o inadimplemento em questão. Nestes casos, a rescisão contratual será formalmente motivada, assegurando-se às PARTES o contraditório e a ampla defesa; e"], ["i", "(ii)", "descumprimento, pelo CONTRATADO, do Código de Conduta e Regimento Interno do CONTRATANTE;"], ["p", "7.3 No caso de rescisão motivada pelo descumprimento de obrigações contratuais nos termos do item (i) ou pelo descumprimento do Código de Conduta e Regimento Interno do CONTRATANTE, nos termos do item (ii) da cláusula 8.2, a parte infratora ficará sujeita ao pagamento de multa não compensatória correspondente a 20% (vinte por cento) do valor remanescente do contrato, calculado com base nos meses faltantes até o término inicialmente previsto ou, inexistindo prazo determinado, sobre o equivalente a 3 (três) meses de remuneração contratual."], ["p", "7.4 A aplicação da multa não afasta a responsabilidade da parte inadimplente por perdas e danos adicionais comprovadamente incorridos, inclusive lucros cessantes e despesas legais, tampouco exclui o direito à rescisão imediata após o prazo de 30 (trinta) dias para saneamento do inadimplemento, previsto na cláusula 8.2."], ["p", "7.5 Na hipótese de resilição ou rescisão contratual, o CONTRATANTE estará obrigada a realizar o pagamento proporcional dos serviços já prestados, faturados ou não, devendo ser devolvido qualquer montante eventualmente quitado de modo antecipado ao CONTRATADO, no prazo de 10 (dez) dias contados a partir da rescisão/resilição contratual, devidamente corrigido pelos índices IPCA."], ["p", "7.6 Havendo a resilição por requisição do CONTRATANTE, ele poderá reaver o valor eventualmente pago adiantado por um serviço não prestado."], ["p", "7.7 Havendo a resilição por requisição do CONTRATADO, ele não fará jus à quantia referente aos serviços que não mais serão prestados, somente a eventuais débitos relativos a serviços já prestados."], ["h", "DO SIGILO E INTEGRIDADE"], ["c", "CLÁUSULA 8ª"], ["p", "8.1 As PARTES por si, seus empregados, prepostos e subcontratados, obrigam-se a manter sigilo durante toda a vigência contratual e pelo período de 2 (dois) anos após a extinção deste Contrato sobre quaisquer dados técnicos, processos, procedimentos, cálculos, documentos, especificações técnicas ou comerciais, inovações ou aperfeiçoamentos umas das outras, de que venham a ter acesso ou conhecimento, por qualquer forma ou suporte, tais como documentos escritos, meios magnéticos ou eletrônicos, ou, ainda, que lhes seja confiado em razão do desenvolvimento dos serviços objeto do presente Contrato, sendo esses de interesse do CONTRATANTE, do CONTRATADO ou de terceiros envolvidos, não podendo, sob qualquer pretexto ou desculpa, omissão, culpa ou dolo, revelar, reproduzir ou deles dar conhecimento a estranhos dessa contratação, (não sendo qualquer subcontratado ou empresas do mesmo grupo econômico do CONTRATADO ou do CONTRATANTE, dentro e fora do país, para fins do presente Contrato, considerado estranho à contratação), salvo se:"], ["i", "(i)", "Houver consentimento expresso da parte detentora da informação, em documento próprio;"], ["i", "(ii)", "Qualquer das PARTES for obrigada a divulgar as informações como resultado de ordem administrativa de cumprimento obrigatório ou decisão judicial; ou"], ["i", "(iii)", "As informações se tornarem disponíveis ao público em geral, de um modo que não seja resultante da violação do sigilo entre as PARTES."], ["p", "8.2 Não se enquadram no sigilo ora pactuado, apenas as informações necessárias para compor o portifólio do CONTRATANTE."], ["p", "8.3 No caso de violação a confidencialidade estabelecida no presente contrato, ficará a parte faltosa sujeita ao pagamento de Multa Contratual equivalente à 10% do valor do Contrato por perdas e danos causados à outra parte, sem prejuízo do direito da parte prejudicada em rescindir o presente instrumento."], ["h", "INEXISTÊNCIA DE VÍNCULO TRABALHISTA"], ["c", "CLÁUSULA 9ª"], ["p", "9.1 A prestação dos serviços ora contratados não implica na existência de vínculo empregatício entre o CONTRATANTE e os representantes, titulares, sócios, empregados ou prepostos do CONTRATADO."], ["p", "9.2 O CONTRATADO será responsável por todas as obrigações trabalhistas e as decorrentes de reclamações trabalhistas de seus representantes, titulares, sócios, empregados e prepostos, colocados à disposição do CONTRATANTE para a execução do presente contrato, que sejam eventualmente instaurados ou ajuizados contra o CONTRATANTE por referidas pessoas, tais como, exemplificativamente, mas não limitado a condenações, em quaisquer verbas, custas judiciais com perícia e peritos, assistentes técnicos, depósitos de qualquer natureza e honorários advocatícios, reconhecendo-se que não se estabelecerá qualquer vínculo empregatício entre o CONTRATANTE e as pessoas que o CONTRATADO utilizar na execução dos serviços objeto do presente Contrato, inclusive subcontratados, preservando-se o mesmo direito do CONTRATADO em relação às demandas ajuizadas em seu desfavor e que sejam de responsabilidade do CONTRATANTE."], ["p", "9.3 Em caso de procedimentos administrativas e/ou ações judiciais cíveis ou trabalhistas movidas por representantes, titulares, sócios, empregados ou prepostos de qualquer das PARTES, para a prestação dos serviços que são objeto deste contrato, em desfavor da outra parte, ficará aquela obrigada a requerer a exclusão desta da lide."], ["p", "9.4 O CONTRATADO poderá prestar serviços a terceiros, não havendo exclusividade na presente contratação."], ["h", "DA NOTIFICAÇÃO"], ["c", "CLÁUSULA 10ª"], ["p", "10.1 As comunicações e/ou notificações que se fizerem necessárias entre as PARTES decorrentes do presente Contrato serão feitas por carta registrada ou e-mail, sendo consideradas como validamente recebidas mediante a confirmação de recebimento pela outra parte."], ["h", "DAS SUBCONTRATAÇÕES"], ["c", "CLÁUSULA 11ª"], ["p", "11.1 O CONTRATANTE não autoriza o CONTRATADO a subcontratar terceiros para a realização de parte dos serviços objeto do presente Contrato. As subcontratações que porventura forem autorizadas por expresso pelo CONTRATANTE não eximem o CONTRATADO da responsabilidade total pelo cumprimento de todos os termos e condições do presente Contrato. O CONTRATADO responsabiliza-se, neste ato, perante o CONTRATANTE, pelos terceiros subcontratados a seu critério para a execução do objeto do presente Contrato, obrigando-se a manter sempre os níveis de qualidade nos serviços prestados."], ["h", "DA PROTEÇÃO DE DADOS"], ["c", "CLÁUSULA 12ª"], ["p", "12.1 Tendo em vista a natureza do presente Contrato, para o atingimento de seu objeto as PARTES poderão, eventualmente, realizar atividades envolvendo tratamento de dados pessoais. Nesse sentido, declaram e reconhecem o quanto segue abaixo:"], ["i", "(i)", "As PARTES se comprometem a realizar toda e qualquer operação de tratamento de dados pessoais de forma limitada ao atingimento das finalidades objetivadas, bem como declara e garante o cumprimento com toda a legislação pertinente no que diz respeito à privacidade e à proteção de dados pessoais, incluindo, sem limitação, conforme alteradas de tempos em tempos, a Lei nº 12.965/2014 (Marco Civil da Internet), a Lei nº 8.078/1990 (Código de Defesa do Consumidor) e, em especial, a Lei nº 13.709/18 (a Lei Geral de Proteção de Dados ou \"LGPD\") (conjuntamente, a \"Legislação Aplicável\"). Com relação à LGPD, as obrigações e responsabilidades passarão a ser devidas, no que diz respeito a este Contrato, a contar do início de sua data de vigência. De qualquer sorte, as PARTES, desde já, se comprometem a cumprir com todos os ditames da LGPD, uma vez em vigor, incluindo, sem limitação, a garantia da adequada fundamentação legal para suas atividades de tratamento, a observância dos direitos dos titulares, bem como com todos os princípios e regras nela previstos. Assim, compromete-se o CONTRATADO, desde já, a implementar com pleno funcionamento programa de conformidade que garanta a adequação ao que prevê a Legislação Aplicável, em especial, sem se limitar, a LGPD."], ["i", "(ii)", "No que diz respeito aos parâmetros de segurança da informação exigidos pela Legislação Aplicável, e em razão da própria natureza dos tratamentos de dados pessoais, o CONTRATADO declara possuir parâmetro adequado, considerando o atual estado referente ao nível de segurança da informação estabelecido e, em caso de divergência com o que entende o CONTRATANTE, o parâmetro a ser adotado será aquele emitido pela(s) autoridade(s) competente(s). Na ausência de direcionamento nesse sentido por parte da(s) autoridade(s) competente(s), aplicar-se-ão os parâmetros indicados pelo CONTRATANTE."], ["p", "12.2 O CONTRATADO, na qualidade de Operadora do tratamento dos dados pessoais, realizará o tratamento de dados pessoais segundo as instruções do CONTRATANTE e unicamente para o alcance dos fins delimitados neste contrato, não devendo ser responsabilizado perante o titular dos dados pessoais e, tampouco, perante a Autoridade Nacional de Proteção de Dados, no âmbito de qualquer procedimento administrativo e/ou judicial, devendo o CONTRATANTE envidar os esforços necessários a fim de isentar o CONTRATADO de qualquer procedimento judicial ou administrativo que venha a ser instaurado."], ["p", "12.3 Caso o CONTRATADO venha a suportar qualquer dos procedimentos acima mencionados, fica resguardado o seu direito de regresso contra o CONTRATANTE, sem prejuízo do ressarcimento das despesas decorrentes do processo, além de outras medidas, como denunciação à lide, decorrentes de eventual violação de dados pessoais que lhe venha a ser imputada."], ["p", "12.4 O CONTRATADO se resguarda o direito de recusar, mediante notificação formal por escrito, qualquer operação ordenada pelo CONTRATANTE que implique em tratamento de dados pessoais em desconformidade com as normas de proteção de dados pessoais vigentes."], ["p", "12.5 O CONTRATADO documentará e arquivará as decisões e instruções do CONTRATANTE, relativas ao tratamento dos dados pessoais necessários à execução do presente Contrato, por período suficiente para que possa se resguardar, caso seja instaurado eventual procedimento administrativo ou judicial em razão de não observância da legislação aplicável."], ["p", "12.6 O CONTRATADO não fornecerá, transferirá ou disponibilizará dados pessoais a terceiros, a menos que com base em instruções explícitas, por escrito, do CONTRATANTE ou por ordem de autoridade judicial, nesse último caso informando ao CONTRATANTE dentro de 24 (vinte e quatro) horas após o recebimento da ordem judicial, ressalvadas as hipóteses legais de sigilo na investigação em que o tratamento sigiloso tenha sido expressamente exigido pela autoridade judicial, quando o CONTRATADO estará dispensada da comunicação ao CONTRATANTE."], ["h", "DA DESTRUIÇÃO, DEVOLUÇÃO OU ARMAZENAMENTO DOS DADOS PESSOAIS"], ["c", "CLÁUSULA 13ª"], ["p", "13.1 As PARTES, na qualidade de Operadoras de Dados Pessoais, deverão, sob o comando do Controlador, ou quando da extinção do vínculo contratual e obrigacional existente, devolver os dados pessoais compartilhados em razão das finalidades previamente pactuadas e realizar a exclusão definitiva e permanente destes, resguardados os segredos comercial e industrial. Não obstante, em caso de comando expresso, por escrito, do CONTRATANTE, deverá o CONTRATADO manter em arquivo os dados pessoais compartilhados para cumprimento da finalidade determinada pelo presente instrumento, por tempo determinado pelo Contratante."], ["p", "13.2 Tendo como amparo as disposições da Lei Geral de Proteção de Dados (Lei nº 13.709/2018), o cumprimento de obrigação legal (seja ela federal, estadual ou municipal) ou regulatória, justificará o armazenamento da informação, por período determinado."], ["h", "DA PROPRIEDADE DE SISTEMAS, PROCESSOS E ATUALIZAÇÃO TECNOLÓGICA"], ["c", "CLÁUSULA 14ª"], ["p", "14.1 Toda e qualquer criação intelectual, incluindo mas não se limitando a rotinas, processos operacionais, programas, modelos de formulários, modelos de relatórios, layout de arquivos de dados, sistemas, sites e páginas de Intranet, Extranet ou Internet, bem como documentos técnicos, relatórios, metodologias, softwares, planos de ação, especificações técnicas, desenhos, projetos, soluções, know-how e inovações desenvolvidas, total ou parcialmente, pelo CONTRATADO no âmbito ou em decorrência do presente contrato, com ou sem a colaboração de prepostos do CONTRATANTE, será de titularidade exclusiva do CONTRATANTE, independentemente de registro formal ou depósito em órgão competente."], ["p", "14.2 O CONTRATADO reconhece expressamente que não deterá, sob qualquer alegação ou a qualquer tempo, quaisquer direitos sobre tais ativos intelectuais e obriga-se a não utilizar, reproduzir, divulgar ou licenciar a terceiros quaisquer dessas criações, tampouco reivindicar sua propriedade. Compromete-se ainda a assinar quaisquer documentos e/ou adotar todas as providências necessárias para assegurar e proteger os direitos do CONTRATANTE sobre tais ativos, incluindo, mas não se limitando, ao registro de propriedade intelectual e industrial perante os órgãos competentes. e/ou tomar todas as providências necessárias para assegurar os direitos do CONTRATANTE sobre tais criações, inclusive registro de propriedade intelectual, sempre que solicitado."], ["h", "DAS DISPOSIÇÕES GERAIS"], ["c", "CLÁUSULA 15ª"], ["p", "15.1 O presente Contrato somente poderá ser cedido, por qualquer das PARTES, no todo ou em parte, mediante prévio e expresso consentimento por escrito da outra parte."], ["p", "15.2 O presente Contrato obriga as PARTES e seus respectivos sucessores."], ["p", "15.3 A eventual aceitação, por uma das PARTES, da inexecução, pela outra parte, de qualquer das cláusulas ou condições aqui estabelecidas, a qualquer tempo, não constituirá novação, devendo ser interpretada como mera liberalidade, não implicando a renúncia ao direito de exigir o cumprimento das disposições contidas neste instrumento, do direito de requerer futuramente a total execução de cada uma das obrigações ora estabelecidas, ou do direito de pleitear perdas e danos."], ["p", "15.4 As presentes disposições prevalecerão sobre quaisquer outros contratos, entendimentos ou acordos, escritos ou verbais, estabelecidos anteriormente entre as PARTES e que se refiram ao mesmo objeto ora contratado."], ["p", "15.5 Ocorrendo conflito entre os documentos ora anexados e os termos do presente instrumento, prevalecerão os termos do presente instrumento."], ["p", "15.6 Se qualquer disposição do presente Contrato for considerada ilegal, inválida ou inexequível, esta disposição será inicialmente negociada, de forma individual e separadamente, com o objetivo de substituir a disposição inválida e inexequível por outra que, tanto quanto possível, atinja a finalidade e os efeitos anteriormente previstos e não prejudicará as demais disposições contratuais, desde que isto não prejudique significativamente qualquer das PARTES no que diz respeito aos direitos e obrigações especificados nas disposições, avenças ou condições válidas."], ["p", "15.7 Ressalvadas as obrigações específicas e gerais assinaladas neste instrumento e os deveres de boa-fé contratual, de confidencialidade e sigilo e de não-concorrência, fica o CONTRATADO livre para ser contratada por outras empresas."], ["p", "15.8 Todos os memorandos, anotações, impressos, desenhos, plantas, projetos, cópias e demais documentos contendo informações concernentes ao negócio do CONTRATANTE, entregues ao CONTRATADO para o cumprimento das obrigações previstas neste contrato, ou por ela preparados em razão de suas atividades, são de propriedade exclusiva do CONTRATANTE, devendo lhe ser devolvidos sempre que houver solicitação prévia neste sentido e por ocasião da extinção deste vínculo."], ["p", "15.9 As PARTES declaram e concordam que celebração do presente instrumento se dará preferencialmente por formato eletrônico, desde já reconhecendo a sua veracidade e validade, ainda que não sejam utilizados certificados emitidos pela ICP-Brasil, nos termos do artigo 10, parágrafo segundo, da Medida Provisória nº 2.200-2 de 24 de agosto de 2001."], ["p", "15.10 O presente Contrato é tido como paritário, sendo pensado e redigido por ambas as PARTES em conjunto, no melhor interesse de ambas as PARTES, e em condições igualitárias de recursos e de conhecimento."], ["p", "15.11 O não cumprimento por qualquer das PARTES quanto aos termos da Lei nº 12.846, de 1º de agosto de 2013 (Lei Anticorrupção) será considerado uma infração grave aos termos desta contratação e conferirá à outra PARTE o direito de declarar rescindido imediatamente o presente CONTRATO sem qualquer ônus ou penalidade, sendo a Parte ofensora responsável por perdas e danos nos termos da legislação aplicável."], ["h", "DO FORO"], ["c", "CLÁUSULA 16ª"], ["p", "16.1 Fica eleito o foro da Comarca da Capital do Estado do Rio de Janeiro, com a renúncia aos demais, por mais privilegiados que sejam, para dirimir quaisquer litígios ou dúvidas decorrentes deste contrato."]];
+  const CONTRATANTE_TXT = 'LABMEDIC COMERCIO E MANUTENCAO DE EQUIPAMENTOS MEDICOS LTDA., inscrita no CNPJ Nº 21.947.632/0001-37, instalada na Avenida Leandro da Mota, nº 1296, Quadra 41, Lote 29, Vila São Sebastião, Duque de Caxias, RJ, CEP 25.065-175, Brasil e DIAG RIO PRODUTOS PARA LABORATORIO LTDA., inscrita no CNPJ Nº 14.878.232/0001-51, instalada na Rua Grão Pará, 276, Frente, Engenho Novo, Rio de Janeiro, RJ, CEP 20.715-010, Brasil, ambas integrantes do mesmo grupo econômico e, para fins deste contrato, denominadas em conjunto “CONTRATANTE”.';
+  const STORE = 'contratoParceirosPJ_v1', STORE_ASS = 'contratoAssinatura_v1';
+  const $ = id => document.getElementById(id);
+  const ler = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch(e){ return {}; } };
+  const gravar = (k,v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} };
+  const norm = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const esc = s => String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  // ---------- Número por extenso (pt-BR) ----------
+  const U=['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove'];
+  const D=['','','vinte','trinta','quarenta','cinquenta','sessenta','setenta','oitenta','noventa'];
+  const C=['','cento','duzentos','trezentos','quatrocentos','quinhentos','seiscentos','setecentos','oitocentos','novecentos'];
+  function ate999(n){ if(n===100) return 'cem'; const c=Math.floor(n/100), r=n%100, p=[]; if(c) p.push(C[c]); if(r){ if(r<20) p.push(U[r]); else { p.push(D[Math.floor(r/10)] + (r%10 ? ' e '+U[r%10] : '')); } } return p.join(' e '); }
+  function extenso(n){ n=Math.floor(n); if(n===0) return 'zero'; const esc=[['',''],['mil','mil'],['milhão','milhões'],['bilhão','bilhões']]; const g=[]; let i=0; while(n>0){ g.push([n%1000,i]); n=Math.floor(n/1000); i++; }
+    const partes=g.filter(([v])=>v).reverse().map(([v,k])=>{ if(k===0) return ate999(v); if(k===1) return v===1?'mil':ate999(v)+' mil'; return ate999(v)+' '+(v===1?esc[k][0]:esc[k][1]); });
+    if(partes.length<2) return partes[0]||'';
+    const ult=g[0][0]; const lig = ult && (ult<100 || ult%100===0) ? ' e ' : ', ';
+    return partes.slice(0,-1).join(', ') + (g[0][0] ? lig + partes[partes.length-1] : ', ' + partes[partes.length-1]).replace(/^, /, partes.length>1?', ':'');
+  }
+  function reaisExtenso(v){ const cent=Math.round(v*100), r=Math.floor(cent/100), c=cent%100; let s='';
+    if(r){ s=extenso(r); if(/(milhão|milhões|bilhão|bilhões)$/.test(s)) s+=' de'; s+= r===1?' real':' reais'; }
+    if(c){ s+=(s?' e ':'')+extenso(c)+(c===1?' centavo':' centavos'); }
+    return s ? s.charAt(0).toUpperCase()+s.slice(1) : 'Zero reais'; }
+  function pctExtenso(p){ const i=Math.floor(p), dec=Math.round((p-i)*10); let s=extenso(i); if(dec) s+=' vírgula '+extenso(dec); return s+' por cento'; }
+  window.__ctExtenso = { reaisExtenso, pctExtenso };
+
+  const brl = v => 'R$ ' + Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  function dataExtenso(iso){ if(!iso) return ''; const [y,m,d]=iso.split('-').map(Number); return `${d} de ${MESES[m-1]} de ${y}`; }
+  function mascaraCnpj(v){ const d=v.replace(/\D/g,'').slice(0,14); return d.replace(/^(\d{2})(\d)/,'$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d)/,'.$1/$2').replace(/(\d{4})(\d)/,'$1-$2'); }
+  function mascaraCpf(v){ const d=v.replace(/\D/g,'').slice(0,11); return d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2'); }
+  function cnpjValido(c){ c=c.replace(/\D/g,''); if(c.length!==14||/^(\d)\1+$/.test(c)) return false; const calc=n=>{ let s=0,p=n-7; for(let i=0;i<n;i++){ s+=c[i]*p--; if(p<2)p=9; } const r=s%11; return r<2?0:11-r; }; return calc(12)==c[12] && calc(13)==c[13]; }
+
+  // ---------- Base de parceiros PJ ----------
+  function parceirosPJ(){
+    const salvos = ler(STORE), mapa = new Map();
+    (typeof payrollData!=='undefined' ? payrollData : []).forEach(e=>{
+      if(!e || !/PJ|MEI/i.test(e.tipo||'')) return;
+      const k=norm(e.nome); if(!k) return;
+      const at=mapa.get(k) || { nome:e.nome, unidades:new Set(), salario:0 };
+      at.unidades.add(e.unidade); at.salario += Number(e.salario)||0; mapa.set(k,at);
+    });
+    Object.keys(salvos).forEach(k=>{ if(!mapa.has(k)) mapa.set(k,{ nome:salvos[k].razao||k, unidades:new Set(['Contrato salvo']), salario:salvos[k].valor||0 }); });
+    return [...mapa.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+  }
+  let lista=[], ativo=-1;
+  function renderResultados(){
+    const q=norm($('ctBusca').value), box=$('ctResultados');
+    lista = parceirosPJ().filter(p=>!q || norm(p.nome).includes(q)).slice(0,40);
+    if(!lista.length){ box.innerHTML=`<div style="padding:10px 12px;font-size:.85rem;color:var(--muted);">Nenhum parceiro PJ encontrado — preencha os dados abaixo como novo colaborador.</div>`; }
+    else box.innerHTML = lista.map((p,i)=>`<button type="button" role="option" data-i="${i}" class="${i===ativo?'act':''}"><span>${esc(p.nome)}</span><small>${esc([...p.unidades].join(' · '))}</small></button>`).join('');
+    box.classList.add('open'); $('ctBusca').setAttribute('aria-expanded','true');
+  }
+  function fecharResultados(){ $('ctResultados').classList.remove('open'); $('ctBusca').setAttribute('aria-expanded','false'); ativo=-1; }
+  function selecionar(p){
+    const s = ler(STORE)[norm(p.nome)] || {};
+    $('ctRazao').value = s.razao || p.nome;
+    $('ctCnpj').value = s.cnpj || ''; $('ctEnd').value = s.endereco || '';
+    $('ctRep').value = s.rep || p.nome;
+    $('ctValor').value = s.valor || (p.salario ? p.salario.toFixed(2) : '');
+    if(s.premio!=null) $('ctPremio').value = s.premio;
+    $('ctBusca').value = p.nome; fecharResultados();
+    $('ctChip').innerHTML = `<span class="ct-chip">✔ Parceiro da base: ${esc(p.nome)}${s.cnpj?' · dados salvos carregados':''}</span>`;
+    atualizarResumo();
+    (s.cnpj ? $('ctValor') : $('ctCnpj')).focus();
+  }
+
+  function dados(){
+    const v=id=>$(id).value.trim();
+    return { razao:v('ctRazao'), cnpj:v('ctCnpj'), endereco:v('ctEnd'), rep:v('ctRep'), valor:parseFloat($('ctValor').value)||0,
+      premio:$('ctPremio').value===''?3:parseFloat($('ctPremio').value), cidade:v('ctCidade')||'Rio de Janeiro – RJ', data:$('ctData').value,
+      repContratante:v('ctRepContratante'), t:[[v('ctT1Nome'),v('ctT1Email'),v('ctT1Cpf')],[v('ctT2Nome'),v('ctT2Email'),v('ctT2Cpf')]] };
+  }
+  function atualizarResumo(){
+    const d=dados(), m=t=>t?esc(t):'<span class="miss">[a preencher]</span>';
+    $('ctPaper').innerHTML = `<h4>CONTRATO DE PRESTAÇÃO DE SERVIÇOS</h4>
+      <p><span class="lbl">CONTRATANTE:</span> LABMEDIC e DIAG RIO (grupo econômico).</p>
+      <p><span class="lbl">CONTRATADO:</span> ${m(d.razao.toUpperCase())}, inscrito no CNPJ Nº ${m(d.cnpj)}, no endereço: ${m(d.endereco)}.</p>
+      <p><span class="lbl">Cláusula 5.1:</span> quantia fixa mensal de ${d.valor?esc(brl(d.valor)+' ('+reaisExtenso(d.valor)+')'):m('')}.</p>
+      <p><span class="lbl">Cláusula 5.3:</span> prêmio de ${esc(String(d.premio).replace('.',','))}% sobre vendas.</p>
+      <p style="text-align:right;margin-top:14px;font-style:italic;">${esc(d.cidade)}, ${m(dataExtenso(d.data))}</p>`;
+    const itens=[['Nome / razão social',d.razao],['CNPJ válido',cnpjValido(d.cnpj)],['Endereço',d.endereco],['Representante legal',d.rep],['Remuneração mensal',d.valor>0],['Data de assinatura',d.data],['Testemunhas (opcional)',d.t[0][0]&&d.t[1][0]]];
+    $('ctCheck').innerHTML = itens.map(([l,ok])=>`<li class="${ok?'ok':'no'}">${ok?'✔':'○'} ${l}</li>`).join('');
+  }
+
+  // ---------- Geração do PDF ----------
+  function gerarPdf(d){
+    const { jsPDF } = window.jspdf; const doc=new jsPDF('portrait','mm','a4');
+    const W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(), M=22, LW=W-2*M, TOP=30, BOT=H-20;
+    const navy=[15,76,129], ink=[30,41,59];
+    let y=TOP;
+    const nova=()=>{ doc.addPage(); y=TOP; };
+    const espaco=h=>{ if(y+h>BOT) nova(); };
+    function para(txt,{size=10.5,bold=false,indent=0,gap=3.2,align='justify',lh=5.1,label=null}={}){
+      doc.setFont('times',bold?'bold':'normal'); doc.setFontSize(size); doc.setTextColor(...ink);
+      let full = label ? label+' '+txt : txt;
+      const linhas=doc.splitTextToSize(full, LW-indent);
+      linhas.forEach((ln,i)=>{
+        espaco(lh); const x=M+indent, ultima=i===linhas.length-1;
+        if(label && i===0){
+          doc.setFont('times','bold'); doc.setTextColor(...navy); doc.text(label,x,y);
+          const lw=doc.getTextWidth(label+' '); doc.setFont('times',bold?'bold':'normal'); doc.setTextColor(...ink);
+          const resto=ln.slice(label.length+1);
+          if(!ultima) pdfJustLine(doc,resto,x+lw,y,LW-indent-lw); else doc.text(resto,x+lw,y);
+        } else if(align==='justify' && !ultima) pdfJustLine(doc,ln,x,y,LW-indent);
+        else if(align==='center') doc.text(ln,W/2,y,{align:'center'});
+        else doc.text(ln,x,y);
+        y+=lh;
+      });
+      y+=gap;
+    }
+    function item(marca,txt){
+      doc.setFont('times','normal'); doc.setFontSize(10.5);
+      const ind=10, linhas=doc.splitTextToSize(txt,LW-ind);
+      espaco(5.1); doc.setFont('times','bold'); doc.setTextColor(...navy); doc.text(marca,M+2,y);
+      doc.setFont('times','normal'); doc.setTextColor(...ink);
+      linhas.forEach((ln,i)=>{ espaco(5.1); if(i<linhas.length-1) pdfJustLine(doc,ln,M+ind,y,LW-ind); else doc.text(ln,M+ind,y); y+=5.1; });
+      y+=2.2;
+    }
+    function secao(t){ espaco(18); y+=3; doc.setFillColor(238,244,251); doc.rect(M,y-4.6,LW,7,'F'); doc.setFillColor(...navy); doc.rect(M,y-4.6,1.4,7,'F');
+      doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.setTextColor(...navy); doc.text(t,M+4,y); y+=7; }
+    function clausula(t){ espaco(14); doc.setFont('times','bold'); doc.setFontSize(10.5); doc.setTextColor(...navy); doc.text(t,M,y); y+=6; }
+
+    // Título
+    doc.setFont('times','bold'); doc.setFontSize(16); doc.setTextColor(...navy);
+    doc.text('CONTRATO DE PRESTAÇÃO DE SERVIÇOS',W/2,y+2,{align:'center'});
+    doc.setDrawColor(...navy); doc.setLineWidth(.4); doc.line(W/2-35,y+6,W/2+35,y+6); y+=16;
+    para(CONTRATANTE_TXT,{label:'CONTRATANTE:'});
+    para(`${d.razao.toUpperCase()}, inscrito no CNPJ Nº ${d.cnpj}, no endereço: ${d.endereco}.`,{label:'CONTRATADO:'});
+    para('E, quando em conjunto, doravante denominados “PARTES”.');
+    const valorTxt = `${brl(d.valor)} (${reaisExtenso(d.valor)})`;
+    const pr = String(d.premio).replace('.',',');
+    const premioTxt = `${pr}% (${pctExtenso(d.premio)})`;
+    CLAUSULAS.forEach(c=>{
+      const sub=s=>s.replace('{{VALOR}}',valorTxt).replace('{{PREMIO}}',premioTxt);
+      if(c[0]==='h') secao(c[1]); else if(c[0]==='c') clausula(c[1]); else if(c[0]==='i') item(c[1],sub(c[2]));
+      else { const m=c[1].match(/^(\d+(\.\d+)*\.?)\s+(.*)$/); if(m) para(sub(m[3]),{label:m[1]}); else para(sub(c[1])); }
+    });
+    // Fecho e assinaturas
+    espaco(30); y+=2; para('Os contratados concordam e assinam o presente, em 2 (duas) vias de igual forma e teor.');
+    doc.setFont('times','italic'); doc.setFontSize(10.5); doc.text(`${d.cidade}, ${dataExtenso(d.data)}`,W-M,y+2,{align:'right'}); y+=20;
+    function assinatura(linhas,x,w){ doc.setDrawColor(...ink); doc.setLineWidth(.3); doc.line(x,y,x+w,y); let yy=y+5;
+      linhas.forEach(([t,b])=>{ doc.setFont('times',b?'bold':'normal'); doc.setFontSize(9.5); doc.splitTextToSize(t,w).forEach(l=>{ doc.text(l,x+w/2,yy,{align:'center'}); yy+=4.4; }); }); return yy; }
+    espaco(36);
+    let fim=assinatura([['LABMEDIC COMERCIO E MANUTENCAO DE EQUIPAMENTOS MEDICOS LTDA.',1],['DIAG RIO PRODUTOS PARA LABORATORIO LTDA',1],['Representante legal: '+(d.repContratante||''),0]],M+25,LW-50);
+    y=fim+16; espaco(26);
+    fim=assinatura([[d.razao.toUpperCase(),1],['Representante legal: '+d.rep.toUpperCase(),0]],M+25,LW-50);
+    y=fim+12; espaco(40);
+    doc.setFont('times','bold'); doc.setFontSize(10.5); doc.setTextColor(...navy); doc.text('Testemunhas:',M,y); y+=16; doc.setTextColor(...ink);
+    const cw=(LW-16)/2;
+    d.t.forEach((t,i)=>{ const x=M+i*(cw+16); doc.setLineWidth(.3); doc.line(x,y,x+cw,y);
+      doc.setFont('times','normal'); doc.setFontSize(9.5);
+      doc.text('Nome: '+(t[0]||''),x,y+5); doc.text('E-mail: '+(t[1]||''),x,y+10); doc.text('CPF: '+(t[2]||''),x,y+15); });
+    // Cabeçalho e rodapé
+    const n=doc.getNumberOfPages();
+    for(let i=1;i<=n;i++){ doc.setPage(i);
+      doc.setFillColor(...navy); doc.rect(0,0,W,4,'F');
+      doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(...navy); doc.text('GRUPO LABMEDIC',M,13);
+      doc.setFont('helvetica','normal'); doc.setTextColor(100,116,139); doc.text('Contrato de Prestação de Serviços',W-M,13,{align:'right'});
+      doc.setDrawColor(203,213,225); doc.setLineWidth(.2); doc.line(M,16,W-M,16); doc.line(M,H-13,W-M,H-13);
+      doc.setFontSize(7.5); doc.text(doc.splitTextToSize(`CONTRATADO: ${d.razao.toUpperCase()} · CNPJ ${d.cnpj}`,LW*0.55)[0],M,H-8);
+      doc.text(`Página ${i} de ${n}`,W-M,H-8,{align:'right'});
+      if(i<n){ doc.text('Rubricas: _______  _______',W-M-24,H-8,{align:'right'}); }
+    }
+    return doc;
+  }
+
+  function validar(d){
+    if(!d.razao) return ['ctRazao','Informe o nome / razão social do contratado.'];
+    if(!cnpjValido(d.cnpj)) return ['ctCnpj','CNPJ inválido. Confira os 14 dígitos.'];
+    if(!d.rep) return ['ctRep','Informe o representante legal do contratado.'];
+    if(!d.endereco) return ['ctEnd','Informe o endereço completo do contratado.'];
+    if(!(d.valor>0)) return ['ctValor','Informe a remuneração fixa mensal.'];
+    if(!d.data) return ['ctData','Informe a data de assinatura.'];
+    return null;
+  }
+  window.visualizarContrato = function(){
+    const d=dados(), e=validar(d);
+    if(e){ $('ctErro').textContent=e[1]; $(e[0]).focus(); return; }
+    $('ctErro').textContent='';
+    if(!window.jspdf){ $('ctErro').textContent='Biblioteca de PDF indisponível. Verifique a conexão com a internet.'; return; }
+    const st=ler(STORE); st[norm(d.razao)] = { razao:d.razao, cnpj:d.cnpj, endereco:d.endereco, rep:d.rep, valor:d.valor, premio:d.premio };
+    const busca=norm($('ctBusca').value); if(busca && busca!==norm(d.razao)) st[busca]=st[norm(d.razao)];
+    gravar(STORE,st);
+    gravar(STORE_ASS,{ cidade:d.cidade, repContratante:d.repContratante, t:d.t });
+    const doc=gerarPdf(d);
+    const nomeArq='Contrato de Prestacao de Servicos - '+d.razao.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w\s-]/g,'').trim()+'.pdf';
+    $('pdfPreviewOverlay').style.zIndex='1100';
+    showPdfPreview(doc,nomeArq);
+  };
+  window.abrirContrato = function(){
+    const a=ler(STORE_ASS);
+    if(a.cidade) $('ctCidade').value=a.cidade; if(a.repContratante) $('ctRepContratante').value=a.repContratante;
+    if(a.t){ ['1','2'].forEach((n,i)=>{ const t=a.t[i]||[]; $('ctT'+n+'Nome').value=t[0]||''; $('ctT'+n+'Email').value=t[1]||''; $('ctT'+n+'Cpf').value=t[2]||''; }); }
+    if(!$('ctData').value){ const h=new Date(); $('ctData').value=new Date(h-h.getTimezoneOffset()*6e4).toISOString().slice(0,10); }
+    $('ctErro').textContent=''; atualizarResumo();
+    $('contratoOverlay').classList.add('active'); setTimeout(()=>$('ctBusca').focus(),50);
+  };
+  window.fecharContrato = function(){ $('contratoOverlay').classList.remove('active'); fecharResultados(); };
+  window.limparContrato = function(){ ['ctBusca','ctRazao','ctCnpj','ctEnd','ctRep','ctValor'].forEach(i=>$(i).value=''); $('ctPremio').value='3'; $('ctChip').innerHTML=''; $('ctErro').textContent=''; atualizarResumo(); };
+
+  // ---------- Eventos ----------
+  const busca=$('ctBusca');
+  busca.addEventListener('input',()=>{ ativo=-1; renderResultados(); });
+  busca.addEventListener('focus',renderResultados);
+  busca.addEventListener('keydown',e=>{
+    if(!$('ctResultados').classList.contains('open')) return;
+    if(e.key==='ArrowDown'){ e.preventDefault(); ativo=Math.min(ativo+1,lista.length-1); renderResultados(); }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); ativo=Math.max(ativo-1,0); renderResultados(); }
+    else if(e.key==='Enter'){ e.preventDefault(); if(lista[ativo>=0?ativo:0]) selecionar(lista[ativo>=0?ativo:0]); }
+    else if(e.key==='Escape'){ fecharResultados(); }
+  });
+  $('ctResultados').addEventListener('mousedown',e=>{ const b=e.target.closest('button[data-i]'); if(b){ e.preventDefault(); selecionar(lista[+b.dataset.i]); } });
+  busca.addEventListener('blur',()=>setTimeout(fecharResultados,120));
+  $('ctCnpj').addEventListener('input',e=>{ e.target.value=mascaraCnpj(e.target.value); });
+  ['ctT1Cpf','ctT2Cpf'].forEach(i=>$(i).addEventListener('input',e=>{ e.target.value=mascaraCpf(e.target.value); }));
+  $('contratoForm').addEventListener('input',atualizarResumo);
+  $('contratoOverlay').addEventListener('click',e=>{ if(e.target.id==='contratoOverlay') fecharContrato(); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape' && $('contratoOverlay').classList.contains('active') && !$('pdfPreviewOverlay').classList.contains('active')) fecharContrato(); });
+})();
+</script>
+
+<!-- ================= TERMO DE ENTREGA E USO DE UNIFORMES ================= -->
+<style>
+.btn-uniforme{background:linear-gradient(135deg,#0f766e,#14a38b);color:#fff;}
+.btn-uniforme:hover{filter:brightness(1.1);}
+.un-itens{width:100%;border-collapse:collapse;font-size:.88rem;}
+.un-itens th{text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:4px 6px;}
+.un-itens td{padding:4px 6px;}
+.un-itens input,.un-itens select{width:100%;}
+.un-itens .rm{background:transparent;color:var(--danger);font-size:1.1rem;padding:4px 8px;}
+.un-add{margin-top:8px;background:transparent;border:1px dashed var(--border);color:var(--primary);width:100%;}
+.un-tam{display:flex;flex-wrap:wrap;gap:4px;}
+.un-badge{display:inline-block;background:#ccfbf1;color:#115e59;border-radius:6px;padding:2px 8px;font-size:.78rem;font-weight:600;}
+.un-paper{border-top-color:#0f766e!important;}
+.un-paper h4,.un-paper .lbl{color:#0f766e!important;}
+.un-paper table{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:.76rem;}
+.un-paper th,.un-paper td{border:1px solid #cbd5e1;padding:3px 6px;text-align:left;}
+.un-paper th{background:#f0fdfa;color:#0f766e;}
+.un-prazo{background:#f0fdfa;border-left:3px solid #0f766e;padding:6px 10px;border-radius:4px;margin:8px 0;}
+</style>
+<div class="modal-overlay" id="uniformeOverlay" role="dialog" aria-modal="true" aria-labelledby="unTitulo">
+  <div class="modal ct-modal">
+    <button class="close-btn" type="button" onclick="fecharUniforme()" aria-label="Fechar">&times;</button>
+    <h2 id="unTitulo">👕 Termo de Entrega e Uso de Uniformes</h2>
+    <p class="ct-sub">Pesquise um colaborador da base ou cadastre um novo, informe as peças entregues e visualize o termo antes de baixá-lo.</p>
+    <div class="ct-layout">
+      <form id="uniformeForm" onsubmit="event.preventDefault();visualizarUniforme();" autocomplete="off">
+        <div class="ct-sec">
+          <h3><span>1</span> Colaborador</h3>
+          <div class="form-group full">
+            <label for="unBusca">Buscar colaborador na base</label>
+            <div style="position:relative;">
+              <span class="ico" style="position:absolute;left:11px;top:50%;transform:translateY(-50%);opacity:.6;">🔍</span>
+              <input type="text" id="unBusca" style="width:100%;padding-left:34px;" placeholder="Digite o nome do colaborador…" role="combobox" aria-expanded="false" aria-controls="unResultados">
+              <div class="ct-results" id="unResultados" role="listbox"></div>
+            </div>
+            <div id="unChip"></div>
+          </div>
+          <div class="form-grid" style="margin-top:12px;">
+            <div class="form-group full"><label for="unNome">Nome completo</label><input id="unNome"></div>
+            <div class="form-group"><label for="unCpf">Documento</label><div style="display:flex;gap:6px;"><select id="unDocTipo" aria-label="Tipo de documento" style="flex:0 0 auto;width:auto;"><option>CPF</option><option>CNPJ</option></select><input id="unCpf" inputmode="numeric" placeholder="000.000.000-00" style="flex:1;min-width:0;"></div></div>
+            <div class="form-group"><label for="unMatricula">Matrícula</label><input id="unMatricula"></div>
+            <div class="form-group"><label for="unCargo">Cargo / Função</label><input id="unCargo"></div>
+            <div class="form-group"><label for="unUnidade">Empresa / Unidade</label><input id="unUnidade" list="unUnidadesList"><datalist id="unUnidadesList"></datalist></div>
+            <div class="form-group"><label for="unAdmissao">Data de admissão</label><input id="unAdmissao" type="date"></div>
+            <div class="form-group"><label for="unTipo">Vínculo</label><select id="unTipo"><option>CLT</option><option>PJ</option><option>MEI</option><option>Estágio</option><option>Temporário</option></select></div>
+          </div>
+        </div>
+        <div class="ct-sec">
+          <h3><span>2</span> Peças entregues</h3>
+          <table class="un-itens"><thead><tr><th style="width:44%">Descrição</th><th style="width:16%">Qtd.</th><th style="width:28%">Manequim</th><th></th></tr></thead><tbody id="unItens"></tbody></table>
+          <button type="button" class="un-add" onclick="unAddItem()">＋ Adicionar peça</button>
+          <div class="form-grid" style="margin-top:12px;">
+            <div class="form-group"><label for="unEntrega">Data da entrega *</label><input id="unEntrega" type="date" required></div>
+            <div class="form-group"><label for="unPrazo">Prazo mínimo de uso (meses)</label><input id="unPrazo" type="number" min="12" step="1" value="12"></div>
+            <div class="form-group full"><label for="unMotivo">Motivo da entrega</label><select id="unMotivo"><option>Admissão (primeira entrega)</option><option>Substituição por desgaste natural (após prazo mínimo)</option><option>Reposição por perda/dano</option><option>Alteração de manequim</option><option>Complementação de kit</option></select></div>
+          </div>
+        </div>
+        <div class="ct-sec">
+          <h3><span>3</span> Assinatura</h3>
+          <div class="form-grid">
+            <div class="form-group"><label for="unCidade">Local</label><input id="unCidade" value="Rio de Janeiro – RJ"></div>
+            <div class="form-group"><label for="unResp">Responsável pela entrega</label><input id="unResp" placeholder="Nome do responsável (RH)"></div>
+          </div>
+        </div>
+        <div class="ct-err" id="unErro" role="alert"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn-outline" onclick="limparUniforme()">Limpar</button>
+          <button type="button" class="btn-outline" onclick="fecharUniforme()">Cancelar</button>
+          <button type="submit" class="btn-primary">👁️ Visualizar termo</button>
+        </div>
+      </form>
+      <aside class="ct-aside" aria-label="Resumo do termo">
+        <div class="ct-paper un-paper" id="unPaper"></div>
+        <ul class="ct-check" id="unCheck"></ul>
+      </aside>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const STORE='uniformeColaboradores_v1', STORE_ASS='uniformeAssinatura_v1';
+  const TAMANHOS=['PP','P','M','G','GG','XG','EG','EGG','XGG','G1','G2','G3'];
+  const PECAS=['Camisa polo','Camisa social','Camiseta','Jaleco','Calça','Colete'];
+  const $=id=>document.getElementById(id);
+  const ler=k=>{ try{ return JSON.parse(localStorage.getItem(k))||{}; }catch(e){ return {}; } };
+  const gravar=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+  const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  const N=['zero','uma','duas','três','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove','vinte'];
+  const NM=['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove','vinte','vinte e um','vinte e dois','vinte e três','vinte e quatro'];
+  const qtdExt=n=>N[n]||String(n);
+  const mesExt=n=>NM[n]||String(n);
+  const dataExt=iso=>{ if(!iso) return ''; const [y,m,d]=iso.split('-').map(Number); return `${d} de ${MESES[m-1]} de ${y}`; };
+  const dataBR=iso=>{ if(!iso) return ''; const [y,m,d]=iso.split('-'); return `${d}/${m}/${y}`; };
+  function somaMeses(iso,m){ if(!iso) return ''; const [y,mo,d]=iso.split('-').map(Number); const dt=new Date(y,mo-1+m,1); const ult=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate(); dt.setDate(Math.min(d,ult)); return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`; }
+  const hoje=()=>{ const h=new Date(); return new Date(h-h.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+  const mascaraCpf=v=>{ const d=v.replace(/\D/g,'').slice(0,11); return d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2'); };
+  const mascaraCnpjUn=v=>{ const d=v.replace(/\D/g,'').slice(0,14); return d.replace(/^(\d{2})(\d)/,'$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/,'$1.$2.$3').replace(/\.(\d{3})(\d)/,'.$1/$2').replace(/(\d{4})(\d)/,'$1-$2'); };
+  function cnpjValidoUn(c){ c=c.replace(/\D/g,''); if(c.length!==14||/^(\d)\1+$/.test(c)) return false; const calc=n=>{ let s=0,p=n-7; for(let i=0;i<n;i++){ s+=c[i]*p--; if(p<2)p=9; } const r=s%11; return r<2?0:11-r; }; return calc(12)==c[12]&&calc(13)==c[13]; }
+  const docTipoUn=()=>document.getElementById('unDocTipo').value;
+  const docValidoUn=(t,c)=>t==='CNPJ'?cnpjValidoUn(c):cpfValido(c);
+  function cpfValido(c){ c=c.replace(/\D/g,''); if(c.length!==11||/^(\d)\1+$/.test(c)) return false; for(let t=9;t<11;t++){ let s=0; for(let i=0;i<t;i++) s+=c[i]*(t+1-i); if(((10*s)%11)%10!=c[t]) return false; } return true; }
+
+  // ---------- Base de colaboradores ----------
+  function colaboradores(){
+    const mapa=new Map(), salvos=ler(STORE);
+    (typeof payrollData!=='undefined'?payrollData:[]).forEach(e=>{
+      if(!e) return; const k=norm(e.nome); if(!k) return;
+      const at=mapa.get(k)||{nome:e.nome,unidades:new Set(),tipo:e.tipo||''};
+      if(e.unidade) at.unidades.add(e.unidade); mapa.set(k,at);
+    });
+    Object.keys(salvos).forEach(k=>{ if(!mapa.has(k)) mapa.set(k,{nome:salvos[k].nome||k,unidades:new Set([salvos[k].unidade||'Cadastro salvo']),tipo:salvos[k].tipo||''}); });
+    return [...mapa.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+  }
+  let lista=[], ativo=-1;
+  function renderResultados(){
+    const q=norm($('unBusca').value), box=$('unResultados');
+    lista=colaboradores().filter(p=>!q||norm(p.nome).includes(q)).slice(0,40);
+    box.innerHTML = !lista.length
+      ? `<div style="padding:10px 12px;font-size:.85rem;color:var(--muted);">Nenhum colaborador encontrado — preencha os dados abaixo como novo colaborador.</div>`
+      : lista.map((p,i)=>`<button type="button" role="option" data-i="${i}" class="${i===ativo?'act':''}"><span>${esc(p.nome)}</span><small>${esc([...p.unidades].join(' · '))}${p.tipo?' · '+esc(p.tipo):''}</small></button>`).join('');
+    box.classList.add('open'); $('unBusca').setAttribute('aria-expanded','true');
+  }
+  function fecharResultados(){ $('unResultados').classList.remove('open'); $('unBusca').setAttribute('aria-expanded','false'); ativo=-1; }
+  function selecionar(p){
+    const s=ler(STORE)[norm(p.nome)]||{};
+    $('unNome').value=s.nome||p.nome; $('unDocTipo').value=s.docTipo||'CPF'; $('unCpf').value=s.cpf||''; $('unMatricula').value=s.matricula||'';
+    $('unCargo').value=s.cargo||''; $('unUnidade').value=s.unidade||[...p.unidades][0]||''; $('unAdmissao').value=s.admissao||'';
+    const tipo=s.tipo||p.tipo; if(tipo) [...$('unTipo').options].forEach(o=>{ if(norm(o.text)===norm(tipo)) $('unTipo').value=o.text; });
+    $('unBusca').value=p.nome; fecharResultados();
+    const hist=s.ultimaEntrega?` · última entrega em ${dataBR(s.ultimaEntrega)} (substituição a partir de ${dataBR(s.proximaTroca)})`:'';
+    $('unChip').innerHTML=`<span class="ct-chip">✔ Colaborador da base: ${esc(p.nome)}${esc(hist)}</span>`;
+    if(s.ultimaEntrega && s.proximaTroca>hoje()) $('unChip').innerHTML+=`<div class="ct-err" style="color:#b45309;">⚠ Prazo mínimo de uso das peças anteriores ainda não cumprido. Use o motivo "Reposição por perda/dano" ou "Alteração de manequim", se for o caso.</div>`;
+    if(s.itens&&s.itens.length){ $('unItens').innerHTML=''; s.itens.forEach(addItem); }
+    atualizar(); (s.cpf?$('unEntrega'):$('unCpf')).focus();
+  }
+
+  // ---------- Itens ----------
+  function addItem(it={}){
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td><input class="un-desc" list="unPecasList" value="${esc(it.desc||'Camisa polo')}" aria-label="Descrição da peça"></td>
+      <td><input class="un-qtd" type="number" min="1" max="20" value="${esc(it.qtd||2)}" aria-label="Quantidade"></td>
+      <td><select class="un-tam" aria-label="Manequim">${TAMANHOS.map(t=>`<option${(it.tam||'M')===t?' selected':''}>${t}</option>`).join('')}</select></td>
+      <td><button type="button" class="rm" title="Remover peça" aria-label="Remover peça">✕</button></td>`;
+    tr.querySelector('.rm').onclick=()=>{ if($('unItens').children.length>1){ tr.remove(); atualizar(); } };
+    $('unItens').appendChild(tr);
+  }
+  window.unAddItem=()=>{ addItem({desc:'Camisa polo',qtd:1}); atualizar(); };
+  const itens=()=>[...$('unItens').children].map(tr=>({desc:tr.querySelector('.un-desc').value.trim(),qtd:parseInt(tr.querySelector('.un-qtd').value)||0,tam:tr.querySelector('.un-tam').value})).filter(i=>i.desc&&i.qtd>0);
+
+  function dados(){
+    const v=id=>$(id).value.trim();
+    const prazo=Math.max(12,parseInt($('unPrazo').value)||12);
+    return { nome:v('unNome'), cpf:v('unCpf'), docTipo:docTipoUn(), matricula:v('unMatricula'), cargo:v('unCargo'), unidade:v('unUnidade'), admissao:$('unAdmissao').value, tipo:$('unTipo').value,
+      itens:itens(), entrega:$('unEntrega').value, prazo, troca:somaMeses($('unEntrega').value,prazo), motivo:$('unMotivo').value, cidade:v('unCidade')||'Rio de Janeiro – RJ', resp:v('unResp') };
+  }
+  function atualizar(){
+    const d=dados(), m=t=>t?esc(t):'<span class="miss">[a preencher]</span>';
+    const total=d.itens.reduce((s,i)=>s+i.qtd,0);
+    $('unPaper').innerHTML=`<h4>TERMO DE ENTREGA E USO DE UNIFORMES</h4>
+      <p><span class="lbl">COLABORADOR:</span> ${m(d.nome.toUpperCase())}, ${d.docTipo} ${m(d.cpf)}, ${m(d.cargo)} — ${m(d.unidade)}.</p>
+      <table><thead><tr><th>Peça</th><th>Qtd.</th><th>Manequim</th></tr></thead><tbody>${d.itens.map(i=>`<tr><td>${esc(i.desc)}</td><td>${i.qtd}</td><td>${esc(i.tam)}</td></tr>`).join('')||'<tr><td colspan="3"><span class="miss">nenhuma peça</span></td></tr>'}</tbody></table>
+      <p>Total: <b>${total}</b> peça(s) · Entrega em ${m(dataBR(d.entrega))}</p>
+      <div class="un-prazo">Prazo mínimo de uso: <b>${d.prazo} meses</b><br>Substituição a partir de: <b>${d.troca?dataBR(d.troca):'—'}</b></div>
+      <p style="text-align:right;font-style:italic;">${esc(d.cidade)}, ${m(dataExt(d.entrega))}</p>`;
+    const ch=[['Nome do colaborador (opcional)',d.nome||true],[d.docTipo+(d.cpf?' válido':' (opcional)'),!d.cpf||docValidoUn(d.docTipo,d.cpf)],['Cargo / função (opcional)',d.cargo||true],['Empresa / unidade (opcional)',d.unidade||true],['Ao menos uma peça',d.itens.length],['Data da entrega',d.entrega]];
+    $('unCheck').innerHTML=ch.map(([l,ok])=>`<li class="${ok?'ok':'no'}">${ok?'✔':'○'} ${l}</li>`).join('');
+  }
+
+  // ---------- PDF ----------
+  function gerarPdf(d){
+    const { jsPDF }=window.jspdf; const doc=new jsPDF('portrait','mm','a4');
+    const W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(), M=20, LW=W-2*M, TOP=28, BOT=H-20;
+    const teal=[15,118,110], ink=[30,41,59], cinza=[100,116,139];
+    let y=TOP;
+    const espaco=h=>{ if(y+h>BOT){ doc.addPage(); y=TOP; } };
+    function para(txt,{size=10.2,bold=false,indent=0,gap=2.6,lh=4.9}={}){
+      doc.setFont('times',bold?'bold':'normal'); doc.setFontSize(size); doc.setTextColor(...ink);
+      const ls=doc.splitTextToSize(txt,LW-indent);
+      ls.forEach((ln,i)=>{ espaco(lh); if(i<ls.length-1) pdfJustLine(doc,ln,M+indent,y,LW-indent); else doc.text(ln,M+indent,y); y+=lh; });
+      y+=gap;
+    }
+    function item(marca,txt){
+      doc.setFont('times','normal'); doc.setFontSize(10.2); const ind=8, ls=doc.splitTextToSize(txt,LW-ind);
+      espaco(4.9); doc.setFont('times','bold'); doc.setTextColor(...teal); doc.text(marca,M+1,y); doc.setFont('times','normal'); doc.setTextColor(...ink);
+      ls.forEach((ln,i)=>{ espaco(4.9); if(i<ls.length-1) pdfJustLine(doc,ln,M+ind,y,LW-ind); else doc.text(ln,M+ind,y); y+=4.9; });
+      y+=1.6;
+    }
+    function secao(t){ espaco(16); y+=2; doc.setFillColor(240,253,250); doc.rect(M,y-4.6,LW,7,'F'); doc.setFillColor(...teal); doc.rect(M,y-4.6,1.4,7,'F');
+      doc.setFont('helvetica','bold'); doc.setFontSize(9.2); doc.setTextColor(...teal); doc.text(t,M+4,y); y+=7; }
+
+    // Título
+    doc.setFont('times','bold'); doc.setFontSize(15.5); doc.setTextColor(...teal);
+    doc.text('TERMO DE ENTREGA E USO DE UNIFORMES',W/2,y+2,{align:'center'});
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...cinza);
+    const numero='Nº '+d.entrega.replace(/-/g,'')+'-'+(d.cpf.replace(/\D/g,'').slice(-4)||'0000');
+    doc.text(numero+'  ·  '+d.motivo,W/2,y+8,{align:'center'});
+    doc.setDrawColor(...teal); doc.setLineWidth(.4); doc.line(W/2-30,y+11,W/2+30,y+11); y+=19;
+
+    secao('1. IDENTIFICAÇÃO DO COLABORADOR');
+    const campos=[['Nome',d.nome.toUpperCase()||'—'],[d.docTipo,d.cpf||'—'],['Matrícula',d.matricula||'—'],['Vínculo',d.tipo],['Cargo / Função',d.cargo||'—'],['Admissão',d.admissao?dataBR(d.admissao):'—'],['Empresa / Unidade',d.unidade||'—']];
+    doc.autoTable({ startY:y-2, margin:{left:M,right:M}, theme:'grid', body:[[campos[0][0],{content:campos[0][1],colSpan:3}],[campos[1][0],campos[1][1],campos[2][0],campos[2][1]],[campos[4][0],campos[4][1],campos[3][0],campos[3][1]],[campos[6][0],campos[6][1],campos[5][0],campos[5][1]]],
+      styles:{font:'helvetica',fontSize:8.8,textColor:ink,cellPadding:2.2,lineColor:[203,213,225],lineWidth:.2},
+      columnStyles:{0:{fontStyle:'bold',textColor:teal,fillColor:[248,250,252],cellWidth:34},2:{fontStyle:'bold',textColor:teal,fillColor:[248,250,252],cellWidth:26}} });
+    y=doc.lastAutoTable.finalY+8;
+
+    secao('2. PEÇAS ENTREGUES');
+    const total=d.itens.reduce((s,i)=>s+i.qtd,0);
+    doc.autoTable({ startY:y-2, margin:{left:M,right:M}, theme:'grid',
+      head:[['Item','Descrição da peça','Quantidade','Manequim','Prazo mínimo de uso']],
+      body:d.itens.map((i,k)=>[String(k+1).padStart(2,'0'),i.desc,`${String(i.qtd).padStart(2,'0')} (${qtdExt(i.qtd)})`,i.tam,`${d.prazo} meses`]),
+      foot:[['','TOTAL DE PEÇAS',`${String(total).padStart(2,'0')}`,'','']],
+      styles:{font:'helvetica',fontSize:9,textColor:ink,cellPadding:2.4,lineColor:[203,213,225],lineWidth:.2},
+      headStyles:{fillColor:teal,textColor:255,fontStyle:'bold'}, footStyles:{fillColor:[240,253,250],textColor:teal,fontStyle:'bold'},
+      columnStyles:{0:{halign:'center',cellWidth:14},2:{halign:'center',cellWidth:30},3:{halign:'center',cellWidth:24},4:{halign:'center',cellWidth:36}} });
+    y=doc.lastAutoTable.finalY+6;
+
+    // Destaque de prazo
+    espaco(20); doc.setFillColor(240,253,250); doc.setDrawColor(...teal); doc.setLineWidth(.3); doc.roundedRect(M,y,LW,16,2,2,'FD');
+    const col=LW/3; [['DATA DA ENTREGA',dataBR(d.entrega)],['PRAZO MÍNIMO DE USO',`${d.prazo} (${mesExt(d.prazo)}) meses`],['SUBSTITUIÇÃO A PARTIR DE',dataBR(d.troca)]].forEach(([l,v],i)=>{
+      const cx=M+col*i+col/2; doc.setFont('helvetica','normal'); doc.setFontSize(7.4); doc.setTextColor(...cinza); doc.text(l,cx,y+6,{align:'center'});
+      doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(...teal); doc.text(v,cx,y+12,{align:'center'}); });
+    y+=24;
+
+    secao('3. CONDIÇÕES DE USO E CONSERVAÇÃO');
+    para(`Pelo presente instrumento, o(a) COLABORADOR(A) acima identificado(a) declara ter recebido do GRUPO LABMEDIC (LABMEDIC COMÉRCIO E MANUTENÇÃO DE EQUIPAMENTOS MÉDICOS LTDA. e DIAG RIO PRODUTOS PARA LABORATÓRIO LTDA.), gratuitamente e em perfeito estado de conservação, as peças de uniforme relacionadas na tabela acima, comprometendo-se a observar as seguintes condições:`);
+    [
+      'O uso do uniforme é obrigatório durante toda a jornada de trabalho, bem como em visitas a clientes, eventos e demais atividades em que o(a) colaborador(a) represente a empresa, sendo vedado o seu uso para fins particulares ou alheios às atividades profissionais.',
+      `As peças fornecidas possuem prazo mínimo de uso de ${d.prazo} (${mesExt(d.prazo)}) meses, contados da data de entrega. A substituição por desgaste natural somente será realizada a partir de ${dataExt(d.troca)}, mediante devolução das peças usadas.`,
+      'O(A) colaborador(a) é responsável pela guarda, higienização e conservação das peças, devendo seguir as instruções de lavagem da etiqueta e abster-se de realizar alterações, cortes, customizações ou inserção de inscrições não autorizadas.',
+      'Em caso de perda, extravio ou dano decorrente de mau uso, dolo ou negligência antes do prazo mínimo de uso, a reposição será feita mediante solicitação formal ao RH, podendo o valor correspondente ser descontado da remuneração, nos termos do art. 462, § 1º, da CLT, com o que o(a) colaborador(a) desde já concorda.',
+      'Defeitos de fabricação ou alteração de manequim deverão ser comunicados ao RH, que avaliará a troca independentemente do prazo mínimo de uso.',
+      'Por ocasião do desligamento, a qualquer título, o(a) colaborador(a) obriga-se a devolver todas as peças em seu poder, em razão de conterem a identidade visual da empresa. A não devolução autoriza o desconto proporcional nas verbas rescisórias, observados os limites legais.',
+      'O fornecimento do uniforme tem caráter exclusivamente instrumental, para a prestação dos serviços, não constituindo salário-utilidade nem integrando a remuneração para quaisquer fins (art. 458, § 2º, I, da CLT).'
+    ].forEach((t,i)=>item(`3.${i+1}`,t));
+
+    secao('4. DECLARAÇÃO');
+    para('Declaro que recebi as peças acima descritas nas quantidades e manequins indicados, que conferi o seu estado no ato da entrega e que li, compreendi e concordo integralmente com as condições de uso deste Termo.');
+    y+=2; para(`${d.cidade}, ${dataExt(d.entrega)}.`,{gap:4});
+
+    // Assinaturas
+    espaco(34); y+=14;
+    const sw=(LW-16)/2;
+    [[d.nome.toUpperCase()||'COLABORADOR(A)','Colaborador(a)'+(d.cpf?' · '+d.docTipo+' '+d.cpf:'')],[d.resp?d.resp.toUpperCase():'GRUPO LABMEDIC','Responsável pela entrega · Recursos Humanos']].forEach(([n,s],i)=>{
+      const x=M+i*(sw+16); doc.setDrawColor(...ink); doc.setLineWidth(.3); doc.line(x,y,x+sw,y);
+      doc.setFont('helvetica','bold'); doc.setFontSize(8.8); doc.setTextColor(...ink); doc.text(doc.splitTextToSize(n,sw)[0],x+sw/2,y+5,{align:'center'});
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.6); doc.setTextColor(...cinza); doc.text(s,x+sw/2,y+9.5,{align:'center'}); });
+    y+=18;
+
+    // Controle de substituição/devolução
+    espaco(30);
+    doc.autoTable({ startY:y, margin:{left:M,right:M}, theme:'grid',
+      head:[[{content:'CONTROLE DE DEVOLUÇÃO / SUBSTITUIÇÃO (uso do RH)',colSpan:4}],['Data','Peças devolvidas','Motivo','Visto RH']],
+      body:[['','','',''],['','','','']],
+      styles:{font:'helvetica',fontSize:8,cellPadding:2.6,minCellHeight:8,lineColor:[203,213,225],lineWidth:.2,textColor:ink},
+      headStyles:{fillColor:[248,250,252],textColor:teal,fontStyle:'bold'} });
+
+    const n=doc.getNumberOfPages();
+    for(let i=1;i<=n;i++){ doc.setPage(i);
+      doc.setFillColor(...teal); doc.rect(0,0,W,4,'F');
+      doc.setFont('helvetica','bold'); doc.setFontSize(8.5); doc.setTextColor(...teal); doc.text('GRUPO LABMEDIC',M,12.5);
+      doc.setFont('helvetica','normal'); doc.setTextColor(...cinza); doc.text('Recursos Humanos · Termo de Entrega de Uniformes',W-M,12.5,{align:'right'});
+      doc.setDrawColor(203,213,225); doc.setLineWidth(.2); doc.line(M,16,W-M,16); doc.line(M,H-13,W-M,H-13);
+      doc.setFontSize(7.4); doc.text(`${numero} · ${d.nome.toUpperCase()||'COLABORADOR(A)'}${d.cpf?' · '+d.docTipo+' '+d.cpf:''}`,M,H-8);
+      doc.text(`Página ${i} de ${n}`,W-M,H-8,{align:'right'}); }
+    return doc;
+  }
+
+  function validar(d){
+    if(d.cpf && !docValidoUn(d.docTipo,d.cpf)) return ['unCpf', d.docTipo==='CNPJ'?'CNPJ inválido. Confira os 14 dígitos.':'CPF inválido. Confira os 11 dígitos.'];
+    if(!d.itens.length) return ['unItens','Adicione ao menos uma peça com quantidade.'];
+    if(!d.entrega) return ['unEntrega','Informe a data da entrega.'];
+    return null;
+  }
+  window.visualizarUniforme=function(){
+    if((parseInt($('unPrazo').value)||0)<12) $('unPrazo').value=12;
+    const d=dados(), e=validar(d);
+    if(e){ $('unErro').textContent=e[1]; const el=$(e[0]); (el.querySelector?.('input')||el).focus(); return; }
+    if(!window.jspdf){ $('unErro').textContent='Biblioteca de PDF indisponível. Verifique a conexão com a internet.'; return; }
+    $('unErro').textContent='';
+    const st=ler(STORE); if(d.nome) st[norm(d.nome)]={nome:d.nome,cpf:d.cpf,docTipo:d.docTipo,matricula:d.matricula,cargo:d.cargo,unidade:d.unidade,admissao:d.admissao,tipo:d.tipo,itens:d.itens,ultimaEntrega:d.entrega,proximaTroca:d.troca};
+    gravar(STORE,st); gravar(STORE_ASS,{cidade:d.cidade,resp:d.resp});
+    const doc=gerarPdf(d);
+    const nome='Termo de Entrega de Uniformes - '+(d.nome||'Colaborador').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w\s-]/g,'').trim()+'.pdf';
+    $('pdfPreviewOverlay').style.zIndex='1100';
+    showPdfPreview(doc,nome);
+  };
+  window.abrirUniforme=function(){
+    const a=ler(STORE_ASS); if(a.cidade) $('unCidade').value=a.cidade; if(a.resp) $('unResp').value=a.resp;
+    if(!$('unEntrega').value) $('unEntrega').value=hoje();
+    if(!$('unItens').children.length) addItem({desc:'Camisa polo',qtd:2,tam:'M'});
+    const us=new Set(); (typeof payrollData!=='undefined'?payrollData:[]).forEach(e=>e&&e.unidade&&us.add(e.unidade));
+    $('unUnidadesList').innerHTML=[...us].map(u=>`<option value="${esc(u)}">`).join('');
+    if(!$('unPecasList')){ const dl=document.createElement('datalist'); dl.id='unPecasList'; dl.innerHTML=PECAS.map(p=>`<option value="${p}">`).join(''); document.body.appendChild(dl); }
+    $('unErro').textContent=''; atualizar();
+    $('uniformeOverlay').classList.add('active'); setTimeout(()=>$('unBusca').focus(),50);
+  };
+  window.fecharUniforme=function(){ $('uniformeOverlay').classList.remove('active'); fecharResultados(); };
+  window.limparUniforme=function(){ ['unBusca','unNome','unCpf','unMatricula','unCargo','unUnidade','unAdmissao'].forEach(i=>$(i).value=''); $('unPrazo').value=12; $('unDocTipo').value='CPF'; $('unCpf').placeholder='000.000.000-00'; $('unMotivo').selectedIndex=0; $('unItens').innerHTML=''; addItem({desc:'Camisa polo',qtd:2,tam:'M'}); $('unChip').innerHTML=''; $('unErro').textContent=''; atualizar(); };
+
+  const busca=$('unBusca');
+  busca.addEventListener('input',()=>{ ativo=-1; renderResultados(); });
+  busca.addEventListener('focus',renderResultados);
+  busca.addEventListener('keydown',e=>{
+    if(!$('unResultados').classList.contains('open')) return;
+    if(e.key==='ArrowDown'){ e.preventDefault(); ativo=Math.min(ativo+1,lista.length-1); renderResultados(); }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); ativo=Math.max(ativo-1,0); renderResultados(); }
+    else if(e.key==='Enter'){ e.preventDefault(); if(lista[ativo>=0?ativo:0]) selecionar(lista[ativo>=0?ativo:0]); }
+    else if(e.key==='Escape') fecharResultados();
+  });
+  $('unResultados').addEventListener('mousedown',e=>{ const b=e.target.closest('button[data-i]'); if(b){ e.preventDefault(); selecionar(lista[+b.dataset.i]); } });
+  busca.addEventListener('blur',()=>setTimeout(fecharResultados,120));
+  $('unCpf').addEventListener('input',e=>{ e.target.value=docTipoUn()==='CNPJ'?mascaraCnpjUn(e.target.value):mascaraCpf(e.target.value); });
+  $('unDocTipo').addEventListener('change',()=>{ const c=$('unCpf'); c.placeholder=docTipoUn()==='CNPJ'?'00.000.000/0000-00':'000.000.000-00'; c.value=docTipoUn()==='CNPJ'?mascaraCnpjUn(c.value):mascaraCpf(c.value); atualizar(); });
+  $('unPrazo').addEventListener('change',e=>{ if((parseInt(e.target.value)||0)<12) e.target.value=12; atualizar(); });
+  $('uniformeForm').addEventListener('input',atualizar);
+  $('uniformeForm').addEventListener('change',atualizar);
+  $('uniformeOverlay').addEventListener('click',e=>{ if(e.target.id==='uniformeOverlay') fecharUniforme(); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&$('uniformeOverlay').classList.contains('active')&&!$('pdfPreviewOverlay').classList.contains('active')) fecharUniforme(); });
+})();
+</script>
+
 </body>
 </html>
