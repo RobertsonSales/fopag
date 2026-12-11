@@ -1013,7 +1013,7 @@ function pdfJustLine(doc,txt,x,y,w){
     <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
       <div class="form-group"><label for="gratBase">Valor-base (remuneração habitual)</label><input id="gratBase" class="currency-input" value="R$ 0,00"></div>
       <div class="form-group"><label for="gratMeses">Nº de meses (0 a 12)</label><input id="gratMeses" type="number" min="0" max="12" step="1" value="12"></div>
-      <div class="form-group"><label for="gratAdiant">Adiantamento Gratificação (50%)</label><input id="gratAdiant" readonly value="R$ 0,00"></div>
+      <div class="form-group"><label for="gratAdiant">Adiantamento Gratificação (50% — editável)</label><input id="gratAdiant" class="currency-input" value="R$ 0,00" title="Calculado automaticamente; informe outro valor se necessário"></div>
       <div class="form-group"><label for="gratINSS">INSS</label><input id="gratINSS" class="currency-input" value="R$ 0,00"></div>
       <div class="form-group"><label for="gratIRRF">IRRF</label><input id="gratIRRF" class="currency-input" value="R$ 0,00"></div>
       <div class="form-group"><label for="gratOutros">Outros descontos</label><input id="gratOutros" class="currency-input" value="R$ 0,00"></div>
@@ -1190,6 +1190,20 @@ function pdfJustLine(doc,txt,x,y,w){
     </div>
 </div>
 
+<script id="gratificacao-adiantamento-rules">
+    // Regras isoladas para permitir o adiantamento automático ou um valor informado pelo usuário.
+    (function(root){
+      function calcularAutomatico(base,meses){
+        const valorBase=Math.max(0,Number(base)||0);
+        const avos=Math.max(0,Math.min(12,Number(meses)||0));
+        return valorBase*avos/12/2;
+      }
+      function resolver(base,meses,valorAtual,recalcular){
+        return recalcular?calcularAutomatico(base,meses):Math.max(0,Number(valorAtual)||0);
+      }
+      root.GratificacaoAdiantamento={calcularAutomatico,resolver};
+    })(typeof window!=='undefined'?window:globalThis);
+</script>
 <script>
     // --- DADOS
         // --- EFEITOS DA NOVA LANDING (moedas flutuantes + contadores) ---
@@ -3718,7 +3732,7 @@ function pdfJustLine(doc,txt,x,y,w){
     const GRAT_KEY='gratificacaoNatalina_v1', GRAT_IMPORTED_KEY='gratificacaoPlanilhaImportada_v1', GRAT_PARCELA_KEY='gratificacaoParcelaSelecionada_v1';
     let gratSheetImported=localStorage.getItem(GRAT_IMPORTED_KEY)==='1';
     let gratParcelaSelecionada=localStorage.getItem(GRAT_PARCELA_KEY)==='2'?'2':'1';
-    let gratData={}; let gratEmpIndex=-1; let gratExportParcelPending=false;
+    let gratData={}; let gratEmpIndex=-1; let gratExportParcelPending=false; let gratAdiantManual=false;
     function gratCompetenciaAtual(){return document.getElementById('gratCompetencia')?.value||'';}
     function isGratEligible(emp){return !!emp&&['clt','mei/pj','pj-mei','pj/mei'].includes(normalizarTexto(emp.tipo));}
     // Ajusta mês e textos conforme a parcela: 2ª parcela => dezembro; 1ª parcela => novembro
@@ -3742,7 +3756,7 @@ function pdfJustLine(doc,txt,x,y,w){
       if(!base&&adiant)base=adiant*2*12/meses;
       if(!base&&n(g.parcelaFinal))base=(n(g.parcelaFinal)+inss+irrf+outros-creditos)*2*12/meses;
       if(!base){const emp=gratEmpCadastro(g);if(emp)base=n(emp.salario);}
-      const total=base*meses/12;if(!adiant)adiant=total/2;
+      const total=base*meses/12;if(!adiant&&g.adiantamentoManual!==true)adiant=total/2;
       return {base,meses,total,adiant,inss,irrf,outros,creditos};
     }
     function gratLiquidoTotal(g,parcela=gratParcelaSelecionada){const r=gratResolver(g);const v=String(parcela)==='1'?r.adiant+r.creditos-r.inss-r.irrf-r.outros:r.total+r.creditos-r.adiant-r.inss-r.irrf-r.outros;return Math.max(0,v);}
@@ -3771,15 +3785,16 @@ function pdfJustLine(doc,txt,x,y,w){
     function alterarParcelaGratificacao(parcela,atualizar=true){gratParcelaSelecionada=String(parcela)==='2'?'2':'1';try{localStorage.setItem(GRAT_PARCELA_KEY,gratParcelaSelecionada);}catch(e){}const sel=document.getElementById('gratParcelaTipo');if(sel)sel.value=gratParcelaSelecionada;const compEl=document.getElementById('gratCompetencia');if(compEl&&compEl.value)compEl.value=gratCompetenciaParcela(compEl.value);const obsEl=document.getElementById('gratObs');if(obsEl&&obsEl.value)obsEl.value=gratAjustarTextoParcela(obsEl.value);if(document.getElementById('gratBase'))calcGrat();if(atualizar&&typeof renderTable==='function'&&document.getElementById('tableBody'))renderTable();if(typeof updateCards==='function'&&document.getElementById('cardQtd'))updateCards();}
     function atualizarVisibilidadeColunaGrat(){const th=document.getElementById('gratAmountHead');if(th)th.style.display=(gratSheetImported&&mostrarIconeGrat)?'table-cell':'none';}
     function gratV(id){return parseCurrency(document.getElementById(id).value);}
-    function calcGrat(){
+    function calcGrat(recalcularAdiant=false){
       const base=gratV('gratBase'), meses=Math.max(0,Math.min(12,Number(document.getElementById('gratMeses').value)||0));
-      const total=base*meses/12, adiant=total/2, inss=gratV('gratINSS'), irrf=gratV('gratIRRF');
+      const total=base*meses/12, inss=gratV('gratINSS'), irrf=gratV('gratIRRF');
+      const adiant=window.GratificacaoAdiantamento.resolver(base,meses,gratV('gratAdiant'),recalcularAdiant);
       const final=Math.max(0,total+gratV('gratCreditos')-adiant-inss-irrf-gratV('gratOutros'));
       document.getElementById('gratAdiant').value=formatBRLInput(adiant);
       const finalInput=document.getElementById('gratFinal'), temRetencao=inss>0||irrf>0;
       finalInput.value=temRetencao?formatBRLInput(final):'';
       finalInput.placeholder=temRetencao?'':'Informe INSS e/ou IRRF para exibir';
-      document.getElementById('gratLiquido').value=formatBRLInput(gratLiquidoTotal({valorBase:base,adiantamento:adiant,inss,irrf,outros:gratV('gratOutros'),outrosCreditos:gratV('gratCreditos')},gratParcelaSelecionada));
+      document.getElementById('gratLiquido').value=formatBRLInput(gratLiquidoTotal({valorBase:base,meses,adiantamento:adiant,adiantamentoManual:gratAdiantManual,inss,irrf,outros:gratV('gratOutros'),outrosCreditos:gratV('gratCreditos')},gratParcelaSelecionada));
     }
     function abrirGratificacao(i){
       const emp=payrollData[i]; if(!isGratEligible(emp))return;
@@ -3791,15 +3806,18 @@ function pdfJustLine(doc,txt,x,y,w){
       document.getElementById('gratMeses').value=g.meses ?? 12;
       ['gratINSS','gratIRRF','gratOutros','gratCreditos'].forEach((id,n)=>document.getElementById(id).value=formatBRLInput([g.inss,g.irrf,g.outros,g.outrosCreditos][n]||0));
       document.getElementById('gratObs').value=gratAjustarTextoParcela(g.observacoes||'');
-      calcGrat(); document.getElementById('gratOverlay').classList.add('active');
+      const temAdiantSalvo=!!g.nome&&g.adiantamento!==undefined&&g.adiantamento!==null;
+      gratAdiantManual=temAdiantSalvo;
+      document.getElementById('gratAdiant').value=formatBRLInput(temAdiantSalvo?g.adiantamento:0);
+      calcGrat(!temAdiantSalvo); document.getElementById('gratOverlay').classList.add('active');
     }
     function fecharGratificacao(){document.getElementById('gratOverlay').classList.remove('active');gratEmpIndex=-1;}
     function lerGrat(){
       const emp=payrollData[gratEmpIndex]; if(!emp)return null;
       const base=gratV('gratBase'), meses=Math.max(0,Math.min(12,Number(document.getElementById('gratMeses').value)||0)), total=base*meses/12;
       const inss=gratV('gratINSS'),irrf=gratV('gratIRRF'),outros=gratV('gratOutros'),outrosCreditos=gratV('gratCreditos'),temRetencao=inss>0||irrf>0;
-      const adiantamento=total/2;
-      return {nome:emp.nome,unidade:emp.unidade,tipo:emp.tipo,valorBase:base,meses,adiantamento,inss,irrf,outros,outrosCreditos,liquidoPagar:gratLiquidoTotal({valorBase:base,adiantamento,inss,irrf,outros,outrosCreditos},gratParcelaSelecionada),competencia:gratCompetenciaAtual(),parcelaFinal:temRetencao?Math.max(0,total+outrosCreditos-adiantamento-inss-irrf-outros):null,observacoes:document.getElementById('gratObs').value.trim()};
+      const adiantamento=gratV('gratAdiant');
+      return {nome:emp.nome,unidade:emp.unidade,tipo:emp.tipo,valorBase:base,meses,adiantamento,adiantamentoManual:gratAdiantManual,inss,irrf,outros,outrosCreditos,liquidoPagar:gratLiquidoTotal({valorBase:base,meses,adiantamento,adiantamentoManual:gratAdiantManual,inss,irrf,outros,outrosCreditos},gratParcelaSelecionada),competencia:gratCompetenciaAtual(),parcelaFinal:temRetencao?Math.max(0,total+outrosCreditos-adiantamento-inss-irrf-outros):null,observacoes:document.getElementById('gratObs').value.trim()};
     }
     function salvarGratificacao(){
       const g=lerGrat();if(!g)return;
@@ -3823,8 +3841,10 @@ function pdfJustLine(doc,txt,x,y,w){
     }
     function visualizarPdfGrat(){const g=lerGrat();if(g){gratData[gratKey(payrollData[gratEmpIndex])]=g;gratSalvarStorage();atualizarBotaoExportGrat();renderTable();const x=montarPdfGrat(g);showPdfPreview(x.doc,x.filename);}}
     function compartilharGratWhats(){if(gratEmpIndex>=0){const g=lerGrat();if(g){gratData[gratKey(payrollData[gratEmpIndex])]=g;gratSalvarStorage();atualizarBotaoExportGrat();renderTable();abrirWhatsModal(gratEmpIndex,'grat');}}}
-    ['gratBase','gratINSS','gratIRRF','gratOutros','gratCreditos'].forEach(id=>{const el=document.getElementById(id);bindCurrencyInput(el);el.addEventListener('input',calcGrat);});
-    document.getElementById('gratMeses').addEventListener('input',calcGrat);
+    ['gratBase','gratINSS','gratIRRF','gratOutros','gratCreditos'].forEach(id=>bindCurrencyInput(document.getElementById(id)));
+    ['gratINSS','gratIRRF','gratOutros','gratCreditos'].forEach(id=>document.getElementById(id).addEventListener('input',()=>calcGrat(false)));
+    ['gratBase','gratMeses'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{gratAdiantManual=false;calcGrat(true);}));
+    document.getElementById('gratAdiant').addEventListener('input',()=>{gratAdiantManual=true;calcGrat(false);});
     document.getElementById('gratParcelaTipo').value=gratParcelaSelecionada;
     function exportarPdfGrat(modo='analitico'){
       // Respeita os filtros correntes do dashboard, aplicando-os à mesma população
