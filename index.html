@@ -3203,63 +3203,61 @@ function pdfJustLine(doc,txt,x,y,w){
     }
     // ---------- [FIM] exportPDF ----------
 
-    // ---------- [INICIO] exportPDFProfissional ----------
-    // Relatório profissional: resumo dos valores a pagar por empresa + relação de
-    // pagamentos (líquido por colaborador), com cabeçalho, paginação e rodapé.
-    function executarExportPDFProfissional() {
+    // ---------- RELATÓRIO PADRONIZADO DE VALORES LÍQUIDOS ----------
+    // Os dois regimes (folha mensal e gratificação) usam a mesma composição visual;
+    // cada origem fornece apenas os proventos, descontos e líquido já calculados.
+    function gerarRelatorioLiquidosPadronizado(config) {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF('landscape', 'mm', 'a4');
-        const pageW = doc.internal.pageSize.getWidth();   // 297 (A4 paisagem)
-        const pageH = doc.internal.pageSize.getHeight();  // 210
-        const mL = 14;
-        const secW = pageW - 28; // 269
-
+        const pageW = doc.internal.pageSize.getWidth();
+        const pageH = doc.internal.pageSize.getHeight();
+        const mL = 14, secW = pageW - 28;
         const C = {
-            azul:      [15, 76, 129],
-            azulEscuro:[8, 47, 87],
-            azulClaro: [224, 242, 254],
-            verde:     [5, 150, 105],
-            vermelho:  [220, 38, 38],
-            texto:     [30, 41, 59],
-            zebra:     [248, 250, 252],
-            linha:     [203, 213, 225],
-            cabTbl:    [51, 65, 85],
-            totalBg:   [8, 47, 87]
+            azul: [15, 76, 129], azulEscuro: [8, 47, 87], azulClaro: [224, 242, 254],
+            verde: [5, 150, 105], vermelho: [220, 38, 38], texto: [30, 41, 59],
+            zebra: [248, 250, 252], linha: [203, 213, 225], cabTbl: [51, 65, 85], totalBg: [8, 47, 87]
         };
-
         const dataEmissao = new Date().toLocaleDateString('pt-BR');
         const horaEmissao = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        const filtros = getFiltroDescricao();
-
+        const filtros = String(config.filtros || 'Todos');
+        const detalheOrigem = [config.origem, config.periodo].filter(Boolean).join(' | ');
+        const rows = (config.rows || []).map(r => ({
+            nome: String(r.nome || ''), unidade: String(r.unidade || 'Não informada'),
+            tipo: String(r.tipo || 'OUTROS'), prov: Number(r.prov) || 0,
+            desc: Number(r.desc) || 0, liq: Number(r.liq) || 0
+        }));
+        const colunas = [
+            { label: 'Colaborador', w: 104, align: 'left' },
+            { label: 'Vínculo', w: 40, align: 'left' },
+            { label: 'Proventos', w: (secW - 144) / 3, align: 'right' },
+            { label: 'Descontos', w: (secW - 144) / 3, align: 'right' },
+            { label: 'Líquido a Pagar', w: (secW - 144) / 3, align: 'right' }
+        ];
+        const sumCols = [
+            { label: 'Empresa', w: 130, align: 'left' },
+            { label: 'Colab.', w: 35, align: 'center' },
+            { label: 'Proventos', w: (secW - 165) / 3, align: 'right' },
+            { label: 'Descontos', w: (secW - 165) / 3, align: 'right' },
+            { label: 'Líquido a Pagar', w: (secW - 165) / 3, align: 'right' }
+        ];
         let y = 0;
 
-        // Cabeçalho com identidade visual (faixa azul + detalhe verde)
         function cabecalhoPagina() {
-            doc.setFillColor(C.azul[0], C.azul[1], C.azul[2]);
-            doc.rect(0, 0, pageW, 24, 'F');
-            doc.setFillColor(C.verde[0], C.verde[1], C.verde[2]);
-            doc.rect(0, 24, pageW, 1.4, 'F');
-            doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(255, 255, 255);
-            doc.text('GRUPO LABMEDIC', mL, 10);
-            doc.setFont('helvetica', 'normal'); doc.setFontSize(11);
-            doc.text('Relatório Profissional de Folha de Pagamento' + (currentPeriodLabel ? '  -  ' + currentPeriodLabel : ''), mL, 17);
-            doc.setFontSize(7.5); doc.setTextColor(203, 213, 225);
-            doc.text('Emitido em ' + dataEmissao + ' às ' + horaEmissao, pageW - mL, 10, { align: 'right' });
+            doc.setFillColor(...C.azul); doc.rect(0, 0, pageW, 28, 'F');
+            doc.setFillColor(...C.verde); doc.rect(0, 28, pageW, 1.4, 'F');
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(255, 255, 255);
+            doc.text('GRUPO LABMEDIC', mL, 9.5);
+            doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5);
+            doc.text('Relatório Profissional de Valores Líquidos a Pagar', mL, 16.5);
+            doc.setFontSize(8); doc.setTextColor(219, 234, 254);
+            doc.text(detalheOrigem || 'Período não informado', mL, 23);
+            doc.setFontSize(7.5); doc.setTextColor(255, 255, 255);
+            doc.text('Emitido em ' + dataEmissao + ' às ' + horaEmissao, pageW - mL, 9.5, { align: 'right' });
             doc.text('Filtros: ' + filtros, pageW - mL, 16, { align: 'right' });
-            y = 32;
+            y = 35;
         }
-
-        const colunas = [
-            { label: 'Colaborador',     w: 104, align: 'left' },
-            { label: 'Vínculo',         w: 40,  align: 'left' },
-            { label: 'Proventos',       w: 41.7, align: 'right' },
-            { label: 'Descontos',       w: 41.7, align: 'right' },
-            { label: 'Líquido a Pagar', w: 41.7, align: 'right' }
-        ];
-
         function desenharCabecalhoTabela() {
-            doc.setFillColor(C.cabTbl[0], C.cabTbl[1], C.cabTbl[2]);
-            doc.rect(mL, y, secW, 8, 'F');
+            doc.setFillColor(...C.cabTbl); doc.rect(mL, y, secW, 8, 'F');
             doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(255, 255, 255);
             let x = mL;
             colunas.forEach(col => {
@@ -3269,100 +3267,58 @@ function pdfJustLine(doc,txt,x,y,w){
             });
             y += 8;
         }
-
-        function novaPagina() {
-            doc.addPage();
-            cabecalhoPagina();
-            desenharCabecalhoTabela();
-        }
-
-        function cabeEspaco(h) {
-            if (y + h > pageH - 16) novaPagina();
-        }
-
-        function linhaColaborador(emp, zebra) {
-            const c = calcEmp(emp);
-            if (zebra) {
-                doc.setFillColor(C.zebra[0], C.zebra[1], C.zebra[2]);
-                doc.rect(mL, y, secW, 6.5, 'F');
-            }
-            doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(C.texto[0], C.texto[1], C.texto[2]);
-            let x = mL;
-            doc.text(emp.nome, x + 3, y + 4.6); x += colunas[0].w;
-            doc.text(String(emp.tipo || ''), x + 3, y + 4.6); x += colunas[1].w;
-            doc.text(formatBRL(c.prov), x + colunas[2].w - 3, y + 4.6, { align: 'right' }); x += colunas[2].w;
-            doc.setTextColor(C.vermelho[0], C.vermelho[1], C.vermelho[2]);
-            doc.text(formatBRL(c.desc), x + colunas[3].w - 3, y + 4.6, { align: 'right' }); x += colunas[3].w;
-            doc.setFont('helvetica', 'bold'); doc.setTextColor(C.verde[0], C.verde[1], C.verde[2]);
-            doc.text(formatBRL(c.liq), x + colunas[4].w - 3, y + 4.6, { align: 'right' });
-            y += 6.5;
-        }
-
+        function novaPaginaDetalhes() { doc.addPage(); cabecalhoPagina(); desenharCabecalhoTabela(); }
+        function cabeEspaco(h) { if (y + h > pageH - 16) novaPaginaDetalhes(); }
         function linhaSecao(empresa, qtd) {
-            doc.setFillColor(C.azulClaro[0], C.azulClaro[1], C.azulClaro[2]);
-            doc.rect(mL, y, secW, 7, 'F');
-            doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(C.azulEscuro[0], C.azulEscuro[1], C.azulEscuro[2]);
-            doc.text(empresa + '  •  ' + qtd + ' colaborador(es)', mL + 3, y + 5);
-            y += 7;
+            doc.setFillColor(...C.azulClaro); doc.rect(mL, y, secW, 7, 'F');
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...C.azulEscuro);
+            doc.text(empresa + '  •  ' + qtd + ' colaborador(es)', mL + 3, y + 5); y += 7;
         }
-
-        function linhaSubtotal(empresa, qtd, p, d, l) {
-            doc.setFillColor(241, 245, 249);
-            doc.rect(mL, y, secW, 7, 'F');
-            doc.setDrawColor(C.linha[0], C.linha[1], C.linha[2]);
-            doc.setLineWidth(0.3);
-            doc.line(mL, y, mL + secW, y);
-            doc.line(mL, y + 7, mL + secW, y + 7);
-            doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(C.azulEscuro[0], C.azulEscuro[1], C.azulEscuro[2]);
-            let x = mL;
-            doc.text('Subtotal ' + empresa + ' (' + qtd + ' colaboradores)', x + 3, y + 5);
-            x += colunas[0].w + colunas[1].w;
+        function linhaColaborador(row, zebra) {
+            const nomeLinhas = doc.splitTextToSize(row.nome, colunas[0].w - 6);
+            const h = Math.max(6.5, nomeLinhas.length * 4 + 1);
+            cabeEspaco(h);
+            if (zebra) { doc.setFillColor(...C.zebra); doc.rect(mL, y, secW, h, 'F'); }
+            doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...C.texto);
+            let x = mL; doc.text(nomeLinhas, x + 3, y + 4.5); x += colunas[0].w;
+            doc.text(row.tipo, x + 3, y + 4.5); x += colunas[1].w;
+            doc.text(formatBRL(row.prov), x + colunas[2].w - 3, y + 4.5, { align: 'right' }); x += colunas[2].w;
+            doc.setTextColor(...C.vermelho); doc.text(formatBRL(row.desc), x + colunas[3].w - 3, y + 4.5, { align: 'right' }); x += colunas[3].w;
+            doc.setFont('helvetica', 'bold'); doc.setTextColor(...C.verde);
+            doc.text(formatBRL(row.liq), x + colunas[4].w - 3, y + 4.5, { align: 'right' });
+            y += h;
+        }
+        function linhaSubtotal(rotulo, qtd, p, d, l) {
+            doc.setFillColor(241, 245, 249); doc.rect(mL, y, secW, 7, 'F');
+            doc.setDrawColor(...C.linha); doc.setLineWidth(0.3); doc.line(mL, y, mL + secW, y); doc.line(mL, y + 7, mL + secW, y + 7);
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...C.azulEscuro);
+            let x = mL; doc.text('Subtotal ' + rotulo + ' (' + qtd + ' colaboradores)', x + 3, y + 5); x += colunas[0].w + colunas[1].w;
             doc.text(formatBRL(p), x + colunas[2].w - 3, y + 5, { align: 'right' }); x += colunas[2].w;
-            doc.setTextColor(C.vermelho[0], C.vermelho[1], C.vermelho[2]);
-            doc.text(formatBRL(d), x + colunas[3].w - 3, y + 5, { align: 'right' }); x += colunas[3].w;
-            doc.setTextColor(C.verde[0], C.verde[1], C.verde[2]);
-            doc.text(formatBRL(l), x + colunas[4].w - 3, y + 5, { align: 'right' });
-            y += 7;
+            doc.setTextColor(...C.vermelho); doc.text(formatBRL(d), x + colunas[3].w - 3, y + 5, { align: 'right' }); x += colunas[3].w;
+            doc.setTextColor(...C.verde); doc.text(formatBRL(l), x + colunas[4].w - 3, y + 5, { align: 'right' }); y += 7;
         }
-
         function linhaTotalGeral(qtd, p, d, l) {
-            doc.setFillColor(C.totalBg[0], C.totalBg[1], C.totalBg[2]);
-            doc.rect(mL, y, secW, 9, 'F');
+            doc.setFillColor(...C.totalBg); doc.rect(mL, y, secW, 9, 'F');
             doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(255, 255, 255);
-            let x = mL;
-            doc.text('TOTAL GERAL  •  ' + qtd + ' colaboradores', x + 3, y + 6);
-            x += colunas[0].w + colunas[1].w;
+            let x = mL; doc.text('TOTAL GERAL  •  ' + qtd + ' colaboradores', x + 3, y + 6); x += colunas[0].w + colunas[1].w;
             doc.text(formatBRL(p), x + colunas[2].w - 3, y + 6, { align: 'right' }); x += colunas[2].w;
             doc.text(formatBRL(d), x + colunas[3].w - 3, y + 6, { align: 'right' }); x += colunas[3].w;
-            doc.text(formatBRL(l), x + colunas[4].w - 3, y + 6, { align: 'right' });
-            y += 9;
+            doc.text(formatBRL(l), x + colunas[4].w - 3, y + 6, { align: 'right' }); y += 9;
         }
 
-        // ==================== PÁGINA 1: RESUMO POR EMPRESA ====================
-        cabecalhoPagina();
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(C.azul[0], C.azul[1], C.azul[2]);
-        doc.text('Resumo dos Valores a Pagar por Empresa', mL, y + 4);
-        y += 10;
-
-        const empresasPresentes = [...new Set(filteredData.map(e => e.unidade))].sort((a, b) => {
-            const ordem = todasEmpresas();
-            const ia = ordem.indexOf(a), ib = ordem.indexOf(b);
-            if (ia !== -1 && ib !== -1) return ia - ib;
-            if (ia !== -1) return -1;
-            if (ib !== -1) return 1;
-            return a.localeCompare(b, 'pt-BR');
+        const ordemEmpresas = typeof todasEmpresas === 'function' ? todasEmpresas() : [];
+        const empresas = [...new Set(rows.map(r => r.unidade))].sort((a, b) => {
+            const ia = ordemEmpresas.indexOf(a), ib = ordemEmpresas.indexOf(b);
+            if (ia >= 0 && ib >= 0) return ia - ib;
+            if (ia >= 0) return -1; if (ib >= 0) return 1;
+            return a.localeCompare(b, 'pt-BR', { sensitivity: 'base' });
         });
 
-        const sumCols = [
-            { label: 'Empresa',         w: 130,  align: 'left' },
-            { label: 'Colab.',          w: 35,   align: 'center' },
-            { label: 'Proventos',       w: 34.7, align: 'right' },
-            { label: 'Descontos',       w: 34.7, align: 'right' },
-            { label: 'Líquido a Pagar', w: 34.7, align: 'right' }
-        ];
-
-        doc.setFillColor(C.cabTbl[0], C.cabTbl[1], C.cabTbl[2]);
-        doc.rect(mL, y, secW, 8, 'F');
+        // Página 1: resumo por empresa
+        cabecalhoPagina();
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(...C.azul);
+        doc.text('Resumo dos Valores a Pagar por Empresa', mL, y + 4); y += 10;
+        doc.setFillColor(...C.cabTbl); doc.rect(mL, y, secW, 8, 'F');
         doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(255, 255, 255);
         let sx = mL;
         sumCols.forEach(col => {
@@ -3372,119 +3328,76 @@ function pdfJustLine(doc,txt,x,y,w){
             sx += col.w;
         });
         y += 8;
-
         let tq = 0, tp = 0, td = 0, tl = 0;
-        empresasPresentes.forEach((un, idx) => {
-            const f = filteredData.filter(e => e.unidade === un);
-            let p = 0, d = 0, l = 0;
-            f.forEach(e => { const c = calcEmp(e); p += c.prov; d += c.desc; l += c.liq; });
-            tq += f.length; tp += p; td += d; tl += l;
-            if (idx % 2 === 1) {
-                doc.setFillColor(C.zebra[0], C.zebra[1], C.zebra[2]);
-                doc.rect(mL, y, secW, 7, 'F');
-            }
-            doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(C.azulEscuro[0], C.azulEscuro[1], C.azulEscuro[2]);
-            let x = mL;
-            doc.text(un, x + 3, y + 5); x += sumCols[0].w;
-            doc.setFont('helvetica', 'normal');
-            doc.text(String(f.length), x + sumCols[1].w / 2, y + 5, { align: 'center' }); x += sumCols[1].w;
+        empresas.forEach((empresa, idx) => {
+            const lista = rows.filter(r => r.unidade === empresa);
+            const p = lista.reduce((a, r) => a + r.prov, 0), d = lista.reduce((a, r) => a + r.desc, 0), l = lista.reduce((a, r) => a + r.liq, 0);
+            tq += lista.length; tp += p; td += d; tl += l;
+            if (idx % 2) { doc.setFillColor(...C.zebra); doc.rect(mL, y, secW, 7, 'F'); }
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...C.azulEscuro);
+            let x = mL; doc.text(empresa, x + 3, y + 5); x += sumCols[0].w;
+            doc.setFont('helvetica', 'normal'); doc.text(String(lista.length), x + sumCols[1].w / 2, y + 5, { align: 'center' }); x += sumCols[1].w;
             doc.text(formatBRL(p), x + sumCols[2].w - 3, y + 5, { align: 'right' }); x += sumCols[2].w;
-            doc.setTextColor(C.vermelho[0], C.vermelho[1], C.vermelho[2]);
-            doc.text(formatBRL(d), x + sumCols[3].w - 3, y + 5, { align: 'right' }); x += sumCols[3].w;
-            doc.setFont('helvetica', 'bold'); doc.setTextColor(C.verde[0], C.verde[1], C.verde[2]);
-            doc.text(formatBRL(l), x + sumCols[4].w - 3, y + 5, { align: 'right' });
-            y += 7;
+            doc.setTextColor(...C.vermelho); doc.text(formatBRL(d), x + sumCols[3].w - 3, y + 5, { align: 'right' }); x += sumCols[3].w;
+            doc.setFont('helvetica', 'bold'); doc.setTextColor(...C.verde); doc.text(formatBRL(l), x + sumCols[4].w - 3, y + 5, { align: 'right' }); y += 7;
         });
-
-        doc.setFillColor(C.totalBg[0], C.totalBg[1], C.totalBg[2]);
-        doc.rect(mL, y, secW, 8, 'F');
+        doc.setFillColor(...C.totalBg); doc.rect(mL, y, secW, 8, 'F');
         doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(255, 255, 255);
-        let xg = mL;
-        doc.text('TOTAL GERAL' + (currentPeriodLabel ? ' - ' + currentPeriodLabel : ''), xg + 3, y + 5.6); xg += sumCols[0].w;
+        let xg = mL; doc.text('TOTAL GERAL', xg + 3, y + 5.6); xg += sumCols[0].w;
         doc.text(String(tq), xg + sumCols[1].w / 2, y + 5.6, { align: 'center' }); xg += sumCols[1].w;
         doc.text(formatBRL(tp), xg + sumCols[2].w - 3, y + 5.6, { align: 'right' }); xg += sumCols[2].w;
         doc.text(formatBRL(td), xg + sumCols[3].w - 3, y + 5.6, { align: 'right' }); xg += sumCols[3].w;
         doc.text(formatBRL(tl), xg + sumCols[4].w - 3, y + 5.6, { align: 'right' });
-        y += 8;
 
-        // ==================== PÁGINAS SEGUINTES: RELAÇÃO POR EMPRESA ====================
-        novaPagina();
-
-        empresasPresentes.forEach(un => {
-            const listaEmpresa = filteredData.filter(e => e.unidade === un);
-            const ordenarPorNome = (a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' });
-            const vinculosNaEmpresa = [...new Set(listaEmpresa.map(e => e.tipo || 'OUTROS'))]
-                .sort((a, b) => a.localeCompare(b, 'pt-BR'));
-
-            cabeEspaco(7);
-            linhaSecao(un, listaEmpresa.length);
-
+        // Páginas seguintes: relação por empresa e vínculo, com subtotais padronizados
+        novaPaginaDetalhes();
+        empresas.forEach(empresa => {
+            const listaEmpresa = rows.filter(r => r.unidade === empresa);
+            const vinculos = [...new Set(listaEmpresa.map(r => r.tipo))].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+            cabeEspaco(7); linhaSecao(empresa, listaEmpresa.length);
             let empP = 0, empD = 0, empL = 0;
-
-            vinculosNaEmpresa.forEach(vinculo => {
-                const listaVinculo = listaEmpresa.filter(e => (e.tipo || 'OUTROS') === vinculo).slice().sort(ordenarPorNome);
-                if (listaVinculo.length === 0) return;
-
-                let vinP = 0, vinD = 0, vinL = 0;
-                listaVinculo.forEach(e => { const c = calcEmp(e); vinP += c.prov; vinD += c.desc; vinL += c.liq; });
-                empP += vinP; empD += vinD; empL += vinL;
-
-                // Sub-cabeçalho do vínculo (dentro da empresa)
+            vinculos.forEach(vinculo => {
+                const lista = listaEmpresa.filter(r => r.tipo === vinculo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+                if (!lista.length) return;
+                const p = lista.reduce((a, r) => a + r.prov, 0), d = lista.reduce((a, r) => a + r.desc, 0), l = lista.reduce((a, r) => a + r.liq, 0);
+                empP += p; empD += d; empL += l;
                 cabeEspaco(6.5);
-                doc.setFillColor(241, 245, 249);
-                doc.rect(mL, y, secW, 6, 'F');
-                doc.setDrawColor(C.linha[0], C.linha[1], C.linha[2]);
-                doc.setLineWidth(0.2);
-                doc.line(mL, y, mL + secW, y);
-                doc.line(mL, y + 6, mL + secW, y + 6);
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(C.azul[0], C.azul[1], C.azul[2]);
-                doc.text('Vínculo: ' + vinculo + '  •  ' + listaVinculo.length + ' colaborador(es)', mL + 3, y + 4.2);
-                y += 6;
-
-                listaVinculo.forEach((e, i) => {
-                    cabeEspaco(6.5);
-                    linhaColaborador(e, i % 2 === 1);
-                });
-
-                cabeEspaco(7);
-                linhaSubtotal(un + ' • ' + vinculo, listaVinculo.length, vinP, vinD, vinL);
+                doc.setFillColor(241, 245, 249); doc.rect(mL, y, secW, 6, 'F');
+                doc.setDrawColor(...C.linha); doc.setLineWidth(0.2); doc.line(mL, y, mL + secW, y); doc.line(mL, y + 6, mL + secW, y + 6);
+                doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...C.azul);
+                doc.text('Vínculo: ' + vinculo + '  •  ' + lista.length + ' colaborador(es)', mL + 3, y + 4.2); y += 6;
+                lista.forEach((r, i) => linhaColaborador(r, i % 2 === 1));
+                cabeEspaco(7); linhaSubtotal(empresa + ' • ' + vinculo, lista.length, p, d, l);
             });
-
-            // Total da empresa
             cabeEspaco(7);
-            doc.setFillColor(C.azulClaro[0], C.azulClaro[1], C.azulClaro[2]);
-            doc.rect(mL, y, secW, 7, 'F');
-            doc.setDrawColor(C.azul[0], C.azul[1], C.azul[2]);
-            doc.setLineWidth(0.6);
-            doc.line(mL, y, mL + secW, y);
-            doc.line(mL, y + 7, mL + secW, y + 7);
-            doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5);
-            doc.setTextColor(C.azulEscuro[0], C.azulEscuro[1], C.azulEscuro[2]);
-            let xt = mL + 3;
-            doc.text('TOTAL ' + un + ' (' + listaEmpresa.length + ' colaboradores)', xt, y + 5);
-            xt += colunas[0].w + colunas[1].w;
+            doc.setFillColor(...C.azulClaro); doc.rect(mL, y, secW, 7, 'F'); doc.setDrawColor(...C.azul); doc.setLineWidth(0.6);
+            doc.line(mL, y, mL + secW, y); doc.line(mL, y + 7, mL + secW, y + 7);
+            doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.setTextColor(...C.azulEscuro);
+            let xt = mL + 3; doc.text('TOTAL ' + empresa + ' (' + listaEmpresa.length + ' colaboradores)', xt, y + 5); xt += colunas[0].w + colunas[1].w;
             doc.text(formatBRL(empP), xt + colunas[2].w - 3, y + 5, { align: 'right' }); xt += colunas[2].w;
-            doc.setTextColor(C.vermelho[0], C.vermelho[1], C.vermelho[2]);
-            doc.text(formatBRL(empD), xt + colunas[3].w - 3, y + 5, { align: 'right' }); xt += colunas[3].w;
-            doc.setTextColor(C.verde[0], C.verde[1], C.verde[2]);
-            doc.text(formatBRL(empL), xt + colunas[4].w - 3, y + 5, { align: 'right' });
-            y += 7;
+            doc.setTextColor(...C.vermelho); doc.text(formatBRL(empD), xt + colunas[3].w - 3, y + 5, { align: 'right' }); xt += colunas[3].w;
+            doc.setTextColor(...C.verde); doc.text(formatBRL(empL), xt + colunas[4].w - 3, y + 5, { align: 'right' }); y += 7;
         });
-
-        cabeEspaco(9);
-        linhaTotalGeral(tq, tp, td, tl);
-
-        // Rodapé com paginação
+        cabeEspaco(9); linhaTotalGeral(tq, tp, td, tl);
         const totalPaginas = doc.getNumberOfPages();
         for (let i = 1; i <= totalPaginas; i++) {
-            doc.setPage(i);
-            doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(120);
+            doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(120);
             doc.text('Sistema de Folha de Pagamento  •  Grupo Labmedic •  Documento gerado eletronicamente', pageW / 2, pageH - 10, { align: 'center' });
             doc.text('Página ' + i + ' de ' + totalPaginas, pageW - mL, pageH - 10, { align: 'right' });
         }
+        return { doc, filename: config.filename };
+    }
 
-        const filename = `Relatorio_Profissional_${(currentPeriodLabel ? currentPeriodLabel.replace(/\s+/g, '_') : 'Geral')}_${new Date().toISOString().slice(0, 10)}.pdf`;
-        showPdfPreview(doc, filename);
+    // ---------- [INICIO] exportPDFProfissional ----------
+    function executarExportPDFProfissional() {
+        const rows = filteredData.map(emp => {
+            const c = calcEmp(emp);
+            return { nome: emp.nome, unidade: emp.unidade, tipo: emp.tipo, prov: c.prov, desc: c.desc, liq: c.liq };
+        });
+        const periodo = currentPeriodLabel || 'Geral';
+        const filename = `Relatorio_Profissional_${periodo.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.pdf`;
+        const out = gerarRelatorioLiquidosPadronizado({ rows, origem: 'Folha de Pagamento', periodo, filtros: getFiltroDescricao(), filename });
+        showPdfPreview(out.doc, out.filename);
     }
     // ---------- [FIM] exportPDFProfissional ----------
 
@@ -3830,14 +3743,45 @@ function pdfJustLine(doc,txt,x,y,w){
     function atualizarBotaoExportGrat(){const show=Object.keys(gratData).length>0;['menuExportGrat','menuPdfGrat','menuProfGrat'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=show?'block':'none';});}
     function montarPdfGrat(g){
       const {jsPDF}=window.jspdf,doc=new jsPDF('portrait','mm','a4');
-      const isMeiPj=['mei/pj','pj-mei','pj/mei'].includes(normalizarTexto(g.tipo)),titulo=isMeiPj?'COMPENSAÇÃO EXTRAORDINÁRIA POR SERVIÇOS ADICIONAIS':'GRATIFICAÇÃO NATALINA';
-      doc.setFillColor(15,76,129);doc.rect(0,0,210,26,'F');doc.setTextColor(255);doc.setFontSize(isMeiPj?12:16);doc.text(titulo,14,13);doc.setFontSize(10);doc.text(`${formatarMesGrat(gratCompetenciaParcela(g.competencia))||currentPeriodLabel||'Demonstrativo anual'} | ${rotuloParcelaGrat()}`,14,20);
-      doc.setTextColor(30);doc.setFontSize(13);doc.text(g.nome,14,38);doc.setFontSize(10);doc.text(`${g.unidade} | Vínculo: ${g.tipo} | ${g.meses} mês(es)`,14,45);
-      const linhas=[['Valor-base',formatBRL(g.valorBase)],['Adiantamento Gratificação',formatBRL(g.adiantamento)],['INSS',formatBRL(g.inss)],['IRRF',formatBRL(g.irrf)],['Outros descontos',formatBRL(g.outros)],['Outros créditos',formatBRL(g.outrosCreditos||0)],['Valor líquido a ser pago',formatBRL(gratLiquidoTotal(g))]];
-      if(Number(g.inss)>0||Number(g.irrf)>0)linhas.push(['Última parcela da gratificação',formatBRL(g.parcelaFinal||0)]);
-      doc.autoTable({startY:54,head:[['Descrição','Valor']],body:linhas,theme:'grid',headStyles:{fillColor:[15,76,129]},styles:{fontSize:11,cellPadding:4},columnStyles:{1:{halign:'right'}}});
-      desenharObservacoesPDF(doc,doc.lastAutoTable.finalY+10,gratAjustarTextoParcela(g.observacoes));
-      return {doc,filename:`${isMeiPj?'Compensacao_Extraordinaria':'Gratificacao_Natalina'}_${g.nome.replace(/\s+/g,'_')}.pdf`};
+      const r=gratResolver(g),isMeiPj=['mei/pj','pj-mei','pj/mei'].includes(normalizarTexto(g.tipo));
+      const titulo=isMeiPj?'COMPENSAÇÃO EXTRAORDINÁRIA POR SERVIÇOS ADICIONAIS':'GRATIFICAÇÃO NATALINA';
+      const periodo=formatarMesGrat(gratCompetenciaParcela(g.competencia))||currentPeriodLabel||'Demonstrativo anual';
+      const p1=String(gratParcelaSelecionada)==='1';
+      const proventos=(p1?r.adiant:r.total-r.adiant)+r.creditos;
+      const descontos=r.inss+r.irrf+r.outros;
+      const liquido=gratLiquidoTotal(g);
+      doc.setFillColor(15,76,129);doc.rect(0,0,210,25,'F');
+      doc.setFont('helvetica','bold');doc.setFontSize(15);doc.setTextColor(255,255,255);doc.text('FICHA DE PAGAMENTO',14,12);
+      doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.text(`${g.unidade}${periodo?' - '+periodo:''} | ${rotuloParcelaGrat()}`,14,19);
+      doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(30,30,30);doc.text(g.nome,14,35);
+      doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(100);
+      doc.text(`${titulo} | Vínculo: ${g.tipo} | ${g.meses} mês(es) | Emitido em: ${new Date().toLocaleDateString('pt-BR')}`,14,41);
+      const linhas=[
+        ['Valor-base proporcional',formatBRL(r.total)],
+        ['Adiantamento da gratificação',formatBRL(r.adiant)],
+        ['Proventos e créditos desta parcela',formatBRL(proventos)],
+        ['INSS',formatBRL(r.inss)],['IRRF',formatBRL(r.irrf)],
+        ['Outros descontos',formatBRL(r.outros)],['Outros créditos',formatBRL(r.creditos)]
+      ];
+      if(r.inss>0||r.irrf>0)linhas.push(['Última parcela da gratificação',formatBRL(g.parcelaFinal||0)]);
+      doc.autoTable({
+        head:[['Descrição','Valor']],body:linhas,startY:48,theme:'grid',
+        headStyles:{fillColor:[15,76,129],textColor:255,fontStyle:'bold'},
+        alternateRowStyles:{fillColor:[248,250,252]},
+        styles:{font:'helvetica',fontSize:10,cellPadding:3,textColor:[51,65,85]},
+        columnStyles:{0:{cellWidth:130},1:{halign:'right'}}
+      });
+      const nextY=doc.lastAutoTable.finalY+8;
+      doc.setFillColor(240,249,255);doc.setDrawColor(203,213,225);doc.rect(14,nextY,182,26,'FD');
+      doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(71,85,105);
+      doc.text('Total Proventos',20,nextY+8);doc.text('Total Descontos',82,nextY+8);doc.text('Líquido a Pagar',144,nextY+8);
+      doc.setFont('helvetica','bold');doc.setFontSize(12);
+      doc.setTextColor(5,150,105);doc.text(formatBRL(proventos),20,nextY+18);
+      doc.setTextColor(220,38,38);doc.text(formatBRL(descontos),82,nextY+18);
+      doc.setFontSize(14);doc.setTextColor(15,76,129);doc.text(formatBRL(liquido),144,nextY+18);
+      desenharObservacoesPDF(doc,nextY+34,gratAjustarTextoParcela(g.observacoes));
+      const filename=`${isMeiPj?'Compensacao_Extraordinaria':'Gratificacao_Natalina'}_${g.nome.replace(/\s+/g,'_')}.pdf`;
+      return {doc,filename};
     }
     function visualizarPdfGrat(){const g=lerGrat();if(g){gratData[gratKey(payrollData[gratEmpIndex])]=g;gratSalvarStorage();atualizarBotaoExportGrat();renderTable();const x=montarPdfGrat(g);showPdfPreview(x.doc,x.filename);}}
     function compartilharGratWhats(){if(gratEmpIndex>=0){const g=lerGrat();if(g){gratData[gratKey(payrollData[gratEmpIndex])]=g;gratSalvarStorage();atualizarBotaoExportGrat();renderTable();abrirWhatsModal(gratEmpIndex,'grat');}}}
@@ -3847,42 +3791,34 @@ function pdfJustLine(doc,txt,x,y,w){
     document.getElementById('gratAdiant').addEventListener('input',()=>{gratAdiantManual=true;calcGrat(false);});
     document.getElementById('gratParcelaTipo').value=gratParcelaSelecionada;
     function exportarPdfGrat(modo='analitico'){
-      // Respeita os filtros correntes do dashboard, aplicando-os à mesma população
-      // usada pela folha normal e mantendo apenas colaboradores com gratificação salva.
+      // Respeita os filtros correntes e mantém a gratificação isolada da folha mensal.
       const chavesVisiveis=new Set((filteredData||[]).map(emp=>gratKey(emp)));
       const rows=Object.values(gratData).filter(g=>chavesVisiveis.has(gratKey(g)));
       if(!rows.length){alert(Object.keys(gratData).length?'Nenhuma gratificação salva corresponde aos filtros selecionados.':'Ainda não há gratificações salvas para exportar.');return;}
-      const {jsPDF}=window.jspdf,doc=new jsPDF('landscape','mm','a4'),periodos=[...new Set(rows.map(g=>formatarMesGrat(g.competencia)).filter(Boolean))].join(', '),periodo=periodos||currentPeriodLabel||'Período não informado';
-      const temMei=rows.some(g=>['mei/pj','pj-mei','pj/mei'].includes(normalizarTexto(g.tipo)));
-      const titulo=temMei?'RELATÓRIO DE GRATIFICAÇÃO E COMPENSAÇÃO EXTRAORDINÁRIA':'RELATÓRIO DE GRATIFICAÇÃO NATALINA';
-      // Nos PDFs de líquidos, o cabeçalho da primeira página é desenhado abaixo;
-      // não desenhar esta faixa evita sobreposição e corte visual do título.
-      if(modo!=='liquidos'){doc.setFillColor(15,76,129);doc.rect(0,0,297,28,'F');doc.setTextColor(255);doc.setFontSize(15);doc.text(titulo,14,12);doc.setFontSize(9);doc.text(`${periodo} | ${rotuloParcelaGrat()} | Emitido em ${new Date().toLocaleDateString('pt-BR')}`,14,21);}
+      const periodo=[...new Set(rows.map(g=>formatarMesGrat(g.competencia)).filter(Boolean))].join(', ')||currentPeriodLabel||'Período não informado';
       const body=rows.slice().sort((a,b)=>(a.unidade||'').localeCompare(b.unidade||'','pt-BR',{sensitivity:'base'})||(a.tipo||'').localeCompare(b.tipo||'','pt-BR',{sensitivity:'base'})||(a.nome||'').localeCompare(b.nome||'','pt-BR'));
       if(modo==='liquidos'){
-        // O relatório de líquidos segue a estrutura da folha mensal: resumo por empresa
-        // e, em página própria, relação analítica de cada colaborador.
-        const descontos=g=>{const r=gratResolver(g);return r.inss+r.irrf+r.outros;};
-        const proventos=g=>{const r=gratResolver(g);return (String(gratParcelaSelecionada)==='1'?r.adiant:r.total-r.adiant)+r.creditos;};
-        const grupos=new Map();body.forEach(g=>{const key=g.unidade||'Não informada';if(!grupos.has(key))grupos.set(key,{qtd:0,prov:0,desc:0,liquido:0});const x=grupos.get(key);x.qtd++;x.prov+=proventos(g);x.desc+=descontos(g);x.liquido+=gratLiquidoTotal(g);});
-        let tp=0,td=0,tl=0;const resumo=[...grupos.entries()].map(([empresa,v])=>{tp+=v.prov;td+=v.desc;tl+=v.liquido;return [empresa,v.qtd,formatBRL(v.prov),formatBRL(v.desc),formatBRL(v.liquido)];});
-        resumo.push(['TOTAL GERAL',body.length,formatBRL(tp),formatBRL(td),formatBRL(tl)]);
-        doc.setFontSize(18);doc.setTextColor(15,76,129);doc.text('Resumo por Empresa — Gratificação Natalina',14,15);
-        doc.setFontSize(10);doc.setTextColor(100);doc.text(`${periodo} | ${rotuloParcelaGrat()} | Emitido em ${new Date().toLocaleDateString('pt-BR')}`,14,22);
-        doc.autoTable({startY:30,head:[['Empresa','Qtd. colaboradores','Total de proventos','Total de descontos','Total a pagar (líquido)']],body:resumo,theme:'grid',headStyles:{fillColor:[15,76,129],textColor:255,fontStyle:'bold'},alternateRowStyles:{fillColor:[248,250,252]},styles:{fontSize:9,cellPadding:3},columnStyles:{0:{cellWidth:75},1:{halign:'center'},2:{halign:'right'},3:{halign:'right',textColor:[220,38,38]},4:{halign:'right',textColor:[5,150,105],fontStyle:'bold'}},didParseCell:hook=>{if(hook.section==='body'&&hook.row.index===resumo.length-1){hook.cell.styles.fontStyle='bold';hook.cell.styles.fillColor=[240,249,255];}}});
-        doc.addPage();doc.setFontSize(18);doc.setTextColor(15,76,129);doc.text('Folha Analítica — Gratificação Natalina',14,15);
-        doc.setFontSize(10);doc.setTextColor(100);doc.text(`${periodo} | ${rotuloParcelaGrat()} | Emitido em ${new Date().toLocaleDateString('pt-BR')}`,14,22);
-        const dados=body.map(g=>[g.nome,g.unidade,g.tipo,`${Math.max(0,Math.min(12,Number(g.meses)||0))}/12`,formatBRL(proventos(g)),formatBRL(descontos(g)),formatBRL(gratLiquidoTotal(g))]);
-        doc.autoTable({startY:30,head:[['Colaborador','Empresa','Vínculo','Referência (avos)','Proventos / créditos','Descontos','Líquido a pagar']],body:dados,theme:'grid',rowPageBreak:'avoid',headStyles:{fillColor:[15,76,129],textColor:255,fontStyle:'bold'},alternateRowStyles:{fillColor:[248,250,252]},styles:{fontSize:8,cellPadding:2.5,overflow:'linebreak'},columnStyles:{0:{cellWidth:66},1:{cellWidth:41},2:{cellWidth:23},3:{cellWidth:19,halign:'center'},4:{cellWidth:40,halign:'right'},5:{cellWidth:38,halign:'right',textColor:[220,38,38]},6:{cellWidth:42,halign:'right',textColor:[5,150,105],fontStyle:'bold'}}});
-        const paginas=doc.getNumberOfPages();for(let i=1;i<=paginas;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text(`Gratificação Natalina | ${rotuloParcelaGrat()} | Emitido em ${new Date().toLocaleDateString('pt-BR')}`,14,202);doc.text(`Página ${i} de ${paginas}`,283,202,{align:'right'});}
-      } else {
-        const data=body.map(g=>[g.nome,g.unidade,g.tipo,g.meses,formatBRL(g.valorBase),formatBRL(g.adiantamento),formatBRL(g.inss),formatBRL(g.irrf),formatBRL(g.outros||0),formatBRL(g.outrosCreditos||0),(Number(g.inss)>0||Number(g.irrf)>0)?formatBRL(g.parcelaFinal||0):'—',formatBRL(gratLiquidoTotal(g))]);
-        doc.autoTable({startY:35,head:[['Colaborador','Empresa','Vínculo','Meses','Valor-base','Adiantamento','INSS','IRRF','Outros descontos','Outros créditos','Última parcela*','Valor líquido a pagar']],body:data,theme:'grid',headStyles:{fillColor:[51,65,85]},styles:{fontSize:7,cellPadding:1.8},columnStyles:{3:{halign:'center'},4:{halign:'right'},5:{halign:'right'},6:{halign:'right'},7:{halign:'right'},8:{halign:'right'},9:{halign:'right'},10:{halign:'right'},11:{halign:'right'}}});
-        let sumY=doc.lastAutoTable.finalY+7;const byCompany=new Map();body.forEach(g=>{const k=g.unidade||'Não informada';const a=byCompany.get(k)||{qtd:0,liquido:0};a.qtd++;a.liquido+=gratLiquidoTotal(g);byCompany.set(k,a);});
-        doc.autoTable({startY:sumY,head:[['RESUMO POR EMPRESA','Colaboradores','Valor líquido total a pagar']],body:[...byCompany.entries()].map(([empresa,x])=>[empresa,x.qtd,formatBRL(x.liquido)]),theme:'grid',headStyles:{fillColor:[15,76,129]},styles:{fontSize:9,cellPadding:3},columnStyles:{1:{halign:'center'},2:{halign:'right'}}});
-        doc.setFontSize(8);doc.setTextColor(100);doc.text('* Última parcela exibida somente quando há INSS e/ou IRRF informado.',14,doc.lastAutoTable.finalY+7);
+        const p1=String(gratParcelaSelecionada)==='1';
+        const dados=body.map(g=>{
+          const r=gratResolver(g);
+          return {nome:g.nome,unidade:g.unidade,tipo:g.tipo,
+            prov:(p1?r.adiant:r.total-r.adiant)+r.creditos,
+            desc:r.inss+r.irrf+r.outros,liq:gratLiquidoTotal(g)};
+        });
+        const filename=`Relatorio_Profissional_Liquidos_Gratificacao_${gratParcelaSelecionada}a_Parcela_${new Date().toISOString().slice(0,10)}.pdf`;
+        const out=gerarRelatorioLiquidosPadronizado({rows:dados,origem:`Gratificação Natalina — ${rotuloParcelaGrat()}`,periodo,filtros:getFiltroDescricao(),filename});
+        showPdfPreview(out.doc,out.filename);return;
       }
-      const filename=`${modo==='liquidos'?'Liquidos_a_Pagar':'Relatorio_Analitico'}_Gratificacao_${new Date().toISOString().slice(0,10)}.pdf`;showPdfPreview(doc,filename);
+      const {jsPDF}=window.jspdf,doc=new jsPDF('landscape','mm','a4');
+      const temMei=body.some(g=>['mei/pj','pj-mei','pj/mei'].includes(normalizarTexto(g.tipo)));
+      const titulo=temMei?'RELATÓRIO DE GRATIFICAÇÃO E COMPENSAÇÃO EXTRAORDINÁRIA':'RELATÓRIO DE GRATIFICAÇÃO NATALINA';
+      doc.setFillColor(15,76,129);doc.rect(0,0,297,28,'F');doc.setTextColor(255);doc.setFontSize(15);doc.text(titulo,14,12);doc.setFontSize(9);doc.text(`${periodo} | ${rotuloParcelaGrat()} | Emitido em ${new Date().toLocaleDateString('pt-BR')}`,14,21);
+      const data=body.map(g=>[g.nome,g.unidade,g.tipo,g.meses,formatBRL(g.valorBase),formatBRL(g.adiantamento),formatBRL(g.inss),formatBRL(g.irrf),formatBRL(g.outros||0),formatBRL(g.outrosCreditos||0),(Number(g.inss)>0||Number(g.irrf)>0)?formatBRL(g.parcelaFinal||0):'—',formatBRL(gratLiquidoTotal(g))]);
+      doc.autoTable({startY:35,head:[['Colaborador','Empresa','Vínculo','Meses','Valor-base','Adiantamento','INSS','IRRF','Outros descontos','Outros créditos','Última parcela*','Valor líquido a pagar']],body:data,theme:'grid',headStyles:{fillColor:[51,65,85]},styles:{fontSize:7,cellPadding:1.8},columnStyles:{3:{halign:'center'},4:{halign:'right'},5:{halign:'right'},6:{halign:'right'},7:{halign:'right'},8:{halign:'right'},9:{halign:'right'},10:{halign:'right'},11:{halign:'right'}}});
+      const byCompany=new Map();body.forEach(g=>{const k=g.unidade||'Não informada';const a=byCompany.get(k)||{qtd:0,liquido:0};a.qtd++;a.liquido+=gratLiquidoTotal(g);byCompany.set(k,a);});
+      doc.autoTable({startY:doc.lastAutoTable.finalY+7,head:[['RESUMO POR EMPRESA','Colaboradores','Valor líquido total a pagar']],body:[...byCompany.entries()].map(([empresa,x])=>[empresa,x.qtd,formatBRL(x.liquido)]),theme:'grid',headStyles:{fillColor:[15,76,129]},styles:{fontSize:9,cellPadding:3},columnStyles:{1:{halign:'center'},2:{halign:'right'}}});
+      doc.setFontSize(8);doc.setTextColor(100);doc.text('* Última parcela exibida somente quando há INSS e/ou IRRF informado.',14,doc.lastAutoTable.finalY+7);
+      const filename=`Relatorio_Analitico_Gratificacao_${new Date().toISOString().slice(0,10)}.pdf`;showPdfPreview(doc,filename);
     }
     function abrirExportPlanilhaGrat(){if(!Object.keys(gratData).length){alert('Ainda não há gratificações salvas para exportar.');return;}document.getElementById('gratParcelaSelect').value=gratParcelaSelecionada;document.getElementById('gratParcelOverlay').classList.add('active');}
     function fecharExportParcelaGrat(){document.getElementById('gratParcelOverlay').classList.remove('active');}
